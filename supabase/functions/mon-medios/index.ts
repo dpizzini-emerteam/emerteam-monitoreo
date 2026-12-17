@@ -20,7 +20,7 @@ const ZONAS = [
 ];
 const DESDE_H = 7;
 const HASTA_H = 11;
-const COPIA = ["dpizzini@emerteam.com.ar", "aastorga@emerteam.com.ar"];
+const COPIA = ["dpizzini@emerteam.com.ar"];
 const ESTACION = "AEROPARQUE AERO"; // la más cercana a Palermo, para la actualización de las 7:30
 const CORTES = [18, 23, 28]; // banderas del ACSM (2007)
 const BANDERA = ["verde", "amarilla", "roja", "negra"];

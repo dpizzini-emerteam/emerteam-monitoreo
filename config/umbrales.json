@@ -8,7 +8,7 @@
       { "clave": "costanera_sur", "nombre": "Costanera Sur", "direccion": "Macacha Güemes y Av. de los Italianos", "lat": -34.6048, "lon": -58.3615 }
     ],
     "franja": { "desde_h": 7, "hasta_h": 11 },
-    "copia": ["dpizzini@emerteam.com.ar", "aastorga@emerteam.com.ar"]
+    "copia": ["dpizzini@emerteam.com.ar"]
   },
   "wbgt_acsm": {
     "cortes": [
