@@ -347,7 +347,7 @@ export function Guia({ ctx }: { ctx: Contexto }) {
           </table>
         </div>
         <Tecnico>
-          <p>La web lee el feed oficial del SMN en formato CAP cada 5 minutos y muestra solo las alertas cuyo polígono contiene el punto del evento y cuya vigencia coincide con el armado, la carrera o el desarme. Guarda textual la descripción y las instrucciones de cada alerta. Cuando el SMN deja de publicarla, figura como levantada y se avisa por correo.</p>
+          <p>La web lee el feed oficial del SMN en formato CAP cada 5 minutos y muestra solo las alertas cuyo polígono contiene el punto del evento y cuya vigencia coincide con el armado, la carrera o el desarme. Guarda textual la descripción y las instrucciones de cada alerta. Cuando el SMN deja de publicarla, la baja se confirma antes de avisar: la alerta tiene que faltar en tres lecturas válidas seguidas del feed y durante al menos 30 minutos, porque el índice del SMN a veces llega vacío o incompleto mientras se republica. Hasta entonces se sigue mostrando como vigente. Si el SMN la reemplaza por otra del mismo fenómeno (cambia el horario o el color), se avisa como alerta actualizada y no como levantada.</p>
           <p>El color se toma de la severidad del CAP (Minor y Moderate: amarillo; Severe: naranja; Extreme: rojo). Las advertencias por humo, polvo, ceniza o niebla todavía no se incorporan.</p>
         </Tecnico>
       </Seccion>

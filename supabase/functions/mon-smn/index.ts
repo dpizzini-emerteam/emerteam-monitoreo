@@ -13,6 +13,14 @@ const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPAB
 const INDICE = "https://ssl.smn.gob.ar/CAP/AR.php";
 const CORTO = "https://ssl.smn.gob.ar/feeds/CAP/avisocortoplazo/";
 const MINUTOS_CORTO = 12; // ventana de búsqueda de avisos a corto plazo (corre cada 5 min)
+// Confirmación de la baja (17/12/2026): el índice del SMN a veces llega vacío o incompleto mientras el SMN
+// republica sus alertas (el 17/12 a las 10:00 h listó 0 archivos y a las 10:05 h volvió a 217). Una alerta
+// se da por levantada solo si falta en BAJA_LECTURAS lecturas válidas seguidas y durante BAJA_MINUTOS o más.
+const BAJA_LECTURAS = 3;
+const BAJA_MINUTOS = 30;
+// Lectura válida: el índice trae archivos, no cae a menos de esta fracción de la lectura anterior
+// y se pudieron leer todos los archivos nuevos que lista
+const PISO_INDICE = 0.5;
 
 // Severidad CAP → color del SMN (convención OMM; Severe = naranja verificado contra el mapa del SMN)
 const COLOR: Record<string, string> = { Minor: "amarillo", Moderate: "amarillo", Severe: "naranja", Extreme: "rojo" };
@@ -218,25 +226,62 @@ Deno.serve(async (req) => {
     for (const n of nuevas.filter((x) => x.descripcion || x.instruccion)) {
       await supabase.from("mon_alertas_smn").update({ descripcion: n.descripcion, instruccion: n.instruccion }).eq("id", n.id).is("descripcion", null);
     }
-    // Una alerta que se había dado por levantada y vuelve a figurar, vuelve a estar vigente
-    await supabase.from("mon_alertas_smn").update({ estado: "vigente" }).in("id", nuevas.map((n) => n.id)).eq("estado", "levantada");
+    // Una alerta que se había dado por levantada o reemplazada y vuelve a figurar, vuelve a estar vigente
+    await supabase.from("mon_alertas_smn").update({ estado: "vigente", reemplazada_por: null })
+      .in("id", nuevas.map((n) => n.id)).in("estado", ["levantada", "modificada"]);
+    // Las que figuran reinician el conteo de ausencias
+    await supabase.from("mon_alertas_smn").update({ ausencias: 0, ausente_desde: null })
+      .in("id", nuevas.map((n) => n.id)).gt("ausencias", 0);
   }
 
-  // 4. Alertas que dejaron de figurar en el índice: levantadas (solo si el índice se leyó bien)
-  let levantadas = 0;
-  if (indice) {
+  // 4. Alertas que dejaron de figurar en el índice
+  //    a) Si el SMN la reemplazó por otra del mismo fenómeno con vigencia superpuesta (cambió el horario o el
+  //       color), queda 'modificada' y se avisa como actualización, no como baja.
+  //    b) Si no, se levanta recién cuando la ausencia se confirma en lecturas válidas (ver BAJA_LECTURAS).
+  //    c) Si ya venció su vigencia, se cierra sin esperar.
+  const { data: idxPrevio } = await supabase.from("mon_estado").select("valor").eq("clave", "smn:indice").maybeSingle();
+  const nPrevio = idxPrevio ? Number(JSON.parse(String(idxPrevio.valor)).n) || 0 : 0;
+  const sinLeer = leidos.filter((d) => d.tipo === "alerta" && !d.leido).length;
+  const lecturaValida = !!indice && unicos.length > 0 && unicos.length >= nPrevio * PISO_INDICE && sinLeer === 0;
+  if (indice && unicos.length > 0) {
+    await supabase.from("mon_estado").upsert({ clave: "smn:indice", valor: JSON.stringify({ n: unicos.length }), actualizado_en: new Date(ahora).toISOString() });
+  }
+  let levantadas = 0, reemplazadas = 0, en_confirmacion = 0;
+  if (lecturaValida) {
     const { data: vigentes } = await supabase
-      .from("mon_alertas_smn").select("id")
+      .from("mon_alertas_smn").select("id,evento_id,fenomeno,desde,hasta,ausencias,ausente_desde")
       .eq("tipo", "alerta").eq("estado", "vigente").in("evento_id", eventos.map((e) => e.id));
-    const fuera = (vigentes ?? []).map((v) => v.id as string).filter((id) => !filas.has(id));
-    if (fuera.length) {
-      await supabase.from("mon_alertas_smn").update({ estado: "levantada" }).in("id", fuera);
-      levantadas = fuera.length;
+    const presentes = [...filas.values()].filter((f) => f.tipo === "alerta");
+    const ms = (x: string | null, def: number) => (x ? new Date(x).getTime() : def);
+    for (const v of (vigentes ?? []) as { id: string; evento_id: string; fenomeno: string; desde: string | null; hasta: string | null; ausencias: number; ausente_desde: string | null }[]) {
+      if (filas.has(v.id)) continue;
+      const v0 = ms(v.desde, -Infinity), v1 = ms(v.hasta, Infinity);
+      if (v1 < ahora) {
+        await supabase.from("mon_alertas_smn").update({ estado: "levantada" }).eq("id", v.id);
+        levantadas++;
+        continue;
+      }
+      const sucesora = presentes.find((p) => p.evento_id === v.evento_id && p.fenomeno === v.fenomeno && p.id !== v.id
+        && ms(p.desde, -Infinity) <= v1 && ms(p.hasta, Infinity) >= v0);
+      if (sucesora) {
+        await supabase.from("mon_alertas_smn").update({ estado: "modificada", reemplazada_por: sucesora.id, ausencias: 0, ausente_desde: null }).eq("id", v.id);
+        reemplazadas++;
+        continue;
+      }
+      const ausencias = (v.ausencias ?? 0) + 1;
+      const desde = v.ausente_desde ?? new Date(ahora).toISOString();
+      if (ausencias >= BAJA_LECTURAS && ahora - new Date(desde).getTime() >= BAJA_MINUTOS * 60_000) {
+        await supabase.from("mon_alertas_smn").update({ estado: "levantada", ausencias, ausente_desde: desde }).eq("id", v.id);
+        levantadas++;
+      } else {
+        await supabase.from("mon_alertas_smn").update({ ausencias, ausente_desde: desde }).eq("id", v.id);
+        en_confirmacion++;
+      }
     }
   }
 
   return json({
     ok: true, eventos: eventos.length, indice: !!indice, cap_en_indice: unicos.length, cap_descargados: leidos.filter((d) => d.leido).length,
-    vigentes_para_eventos: nuevas.length, levantadas,
+    lectura_valida: lecturaValida, vigentes_para_eventos: nuevas.length, levantadas, reemplazadas, en_confirmacion,
   });
 });

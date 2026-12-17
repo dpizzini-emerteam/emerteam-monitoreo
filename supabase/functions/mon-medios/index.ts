@@ -135,7 +135,7 @@ async function datosDia(dia: string) {
   }
   // Alertas del SMN vigentes que tocan la franja (una por fenómeno y color)
   const vistas = new Set<string>();
-  const alertas = ((als ?? []) as Alerta[]).filter((a) => a.estado !== "levantada"
+  const alertas = ((als ?? []) as Alerta[]).filter((a) => a.estado === "vigente"
     && (!a.desde || Date.parse(a.desde) <= fin) && (!a.hasta || Date.parse(a.hasta) >= ini))
     .filter((a) => { const k = `${a.fenomeno}|${a.color}|${a.tipo}`; if (vistas.has(k)) return false; vistas.add(k); return true; });
   const resumenes = ZONAS.map((z) => resumir(z.zid, porZona.get(z.zid) ?? [])).filter((r): r is Resumen => !!r);

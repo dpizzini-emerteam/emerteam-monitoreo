@@ -235,7 +235,7 @@ function adaptar(texto: string, d?: string | null): string {
   return texto.replace(/\bcorredores\b/g, pl).replace(/\bCorredores\b/g, cap(pl)).replace(/\bcorredor\b/g, sg).replace(/\bCorredor\b/g, cap(sg));
 }
 type Nivel = { evento_id: string; fase: string; variable: string; desde: string; hasta: string; nivel: number; confianza: string | null };
-type Alerta = { id: string; evento_id: string; fenomeno: string; color: string; desde: string | null; hasta: string | null; estado: string; tipo: string; descripcion?: string | null; instruccion?: string | null };
+type Alerta = { id: string; evento_id: string; fenomeno: string; color: string; desde: string | null; hasta: string | null; estado: string; tipo: string; descripcion?: string | null; instruccion?: string | null; reemplazada_por?: string | null };
 type Estado = { niveles: Record<string, number>; smn: string[]; glm: number; ens?: Record<string, string>; dia?: string; n_pron?: number; pend?: Cambio[] };
 type Config = { rayos: boolean; viento: boolean; viento_nivel: number; tormenta: boolean; calor: boolean; calor_nivel: number; lluvia: boolean; probabilistico: boolean };
 const CONFIG_BASE: Config = { rayos: true, viento: false, viento_nivel: 2, tormenta: false, calor: false, calor_nivel: 2, lluvia: false, probabilistico: false };
@@ -269,7 +269,7 @@ function correoPorCambio(c: Cambio, cfg: Config, ahora: number): boolean {
 type EnsProb = { evento_id: string; corrida: string; variable: string; nivel: number; ventana: string; ventana_hasta: string; umbral: number | null; prob: number; miembros: number };
 type Cambio =
   | { tipo: "sube" | "normaliza"; fase: string; variable: string; antes: number; ahora: number; desde: string; confianza: string | null }
-  | { tipo: "smn_nueva" | "smn_levantada"; alerta: Alerta }
+  | { tipo: "smn_nueva" | "smn_levantada"; alerta: Alerta; reemplaza?: Alerta }
   | { tipo: "rayos"; nivel: number; km: number }
   | { tipo: "ens"; accion: "preparar" | "activar"; ventana: string; variable: string; nivel: number; prob: number; umbral: number | null; miembros: number; corrida: string; dias: number };
 
@@ -425,8 +425,10 @@ function armarCorreo(ev: Evento, cambios: Cambio[]): { asunto: string; html: str
       const a = c.alerta;
       const fondo = COLOR_SMN[a.color] ?? "#F5C400";
       const fs = fasesAfectadas(a, ev, Date.now());
-      const titulo = `${tituloAlerta(a)} · SMN${c.tipo === "smn_levantada" ? " · levantada" : ""}`;
-      const vig = `${a.desde ? fmtLargo(a.desde) : "desde ahora"} a ${a.hasta ? fmtLargo(a.hasta, true) : "sin fin informado"}`.replace(/^./, (x) => x.toUpperCase());
+      const titulo = `${tituloAlerta(a)} · SMN${c.tipo === "smn_levantada" ? " · levantada" : c.reemplaza ? " · actualizada" : ""}`;
+      const vigDe = (x: Alerta) => `${x.desde ? fmtLargo(x.desde) : "desde ahora"} a ${x.hasta ? fmtLargo(x.hasta, true) : "sin fin informado"}`;
+      const vig = vigDe(a).replace(/^./, (x) => x.toUpperCase())
+        + (c.reemplaza ? `. Reemplaza a la ${tituloAlerta(c.reemplaza).toLowerCase()} de ${vigDe(c.reemplaza)}` : "");
       const afecta = fs.length ? `Afecta: ${listaY(fs.map((f) => NOMBRE_FASE[f]))}.${fs.includes("carrera") ? "" : " No afecta el día de carrera."}` : "";
       if (c.tipo === "smn_nueva") {
         const recos = recomendacionSMN(a, fs, ev);
@@ -454,8 +456,8 @@ function armarCorreo(ev: Evento, cambios: Cambio[]): { asunto: string; html: str
       } else {
         partes.push(`<tr><td style="padding:14px 18px;background:#f7f6f4;border-left:5px solid #111">
         <div style="font:800 17px Arial,sans-serif;color:#111;text-transform:uppercase">${esc(titulo)}</div>
-        <div style="font:13px Arial,sans-serif;color:#111;margin-top:4px">El SMN dejó de incluir esta alerta para la zona del evento (vigencia original: ${esc(vig)}).</div></td></tr><tr><td style="height:10px"></td></tr>`);
-        lineas.push(`${titulo}. El SMN dejó de incluir esta alerta para la zona del evento.`);
+        <div style="font:13px Arial,sans-serif;color:#111;margin-top:4px">El SMN dejó de incluir esta alerta para la zona del evento y la baja se confirmó en controles sucesivos durante al menos 30 minutos (vigencia original: ${esc(vig)}).</div></td></tr><tr><td style="height:10px"></td></tr>`);
+        lineas.push(`${titulo}. El SMN dejó de incluir esta alerta para la zona del evento y la baja se confirmó en controles sucesivos durante al menos 30 minutos.`);
       }
     } else if (c.tipo === "ens") {
       const accion = c.accion === "activar" ? "Activar" : "Preparar";
@@ -486,7 +488,8 @@ function armarCorreo(ev: Evento, cambios: Cambio[]): { asunto: string; html: str
     : primero.tipo === "rayos" ? `Rayos a ${Math.round(primero.km)} km`
     : primero.tipo === "ens" ? `${primero.accion === "activar" ? "Activar" : "Preparar"} · ${nombreVar(primero.variable)} · ${nombreNivel(primero.variable, primero.nivel)}`
     : primero.tipo === "smn_levantada" ? `${tituloAlerta(primero.alerta)} (SMN) · levantada`
-    : (() => { const fs = fasesAfectadas(primero.alerta, ev, Date.now()); return `${tituloAlerta(primero.alerta)} (SMN)${fs.length ? ` · afecta ${listaY(fs.map((f) => FASE_ART[f]))}` : ""}`; })();
+    : primero.tipo === "smn_nueva" ? (() => { const fs = fasesAfectadas(primero.alerta, ev, Date.now()); return `${tituloAlerta(primero.alerta)} (SMN)${primero.reemplaza ? " · actualizada" : ""}${fs.length ? ` · afecta ${listaY(fs.map((f) => FASE_ART[f]))}` : ""}`; })()
+    : "";
   const asunto = `${ev.nombre} · ${resumen}`;
   const bloqueCorredores = corredores.size ? `<tr><td style="padding:14px 18px;border:1px dashed #7C7C7C">
       <div style="font:800 13px Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#7C7C7C;margin-bottom:6px">Texto sugerido para comunicar a los corredores</div>
@@ -632,7 +635,7 @@ Deno.serve(async (req) => {
   const [{ data: nivs }, { data: alts }, { data: rays }, { data: estados }, { data: accesos }, { data: equipo }, { data: cred }, { data: grupo }, { data: cfgs }] = await Promise.all([
     supabase.from("mon_niveles").select("evento_id,fase,variable,desde,hasta,nivel,confianza").in("evento_id", ids)
       .gt("hasta", new Date(ahora).toISOString()).lte("desde", new Date(ahora + HORIZONTE_MS).toISOString()).limit(20000),
-    supabase.from("mon_alertas_smn").select("id,evento_id,fenomeno,color,desde,hasta,estado,tipo,descripcion,instruccion").in("evento_id", ids),
+    supabase.from("mon_alertas_smn").select("id,evento_id,fenomeno,color,desde,hasta,estado,tipo,descripcion,instruccion,reemplazada_por").in("evento_id", ids),
     supabase.from("mon_rayos").select("evento_id,distancia_km,ocurrido_en").in("evento_id", ids).gte("ocurrido_en", new Date(ahora - 30 * 60_000).toISOString()).limit(5000),
     supabase.from("mon_estado").select("clave,valor").in("clave", ids.map((i) => `avisos:${i}`)),
     supabase.from("mon_accesos").select("evento_id,email").in("evento_id", ids).eq("recibe_alertas", true),
@@ -652,7 +655,7 @@ Deno.serve(async (req) => {
   if (new URL(req.url).searchParams.get("envio_prueba") === "1") {
     if (!smtp?.usuario || !smtp?.clave) return json({ ok: false, error: "sin credencial" });
     const tipoMuestra = new URL(req.url).searchParams.get("muestra");
-    const alertaMuestra = ((alts ?? []) as Alerta[]).find((a) => a.estado !== "levantada");
+    const alertaMuestra = ((alts ?? []) as Alerta[]).find((a) => a.estado === "vigente");
     const ev = tipoMuestra === "smn" && alertaMuestra ? eventos.find((e) => e.id === alertaMuestra.evento_id) ?? eventos[0] : eventos[0];
     const muestra: Cambio[] = tipoMuestra === "smn" && alertaMuestra ? [{ tipo: "smn_nueva", alerta: alertaMuestra }]
       : tipoMuestra === "ens"
@@ -681,7 +684,7 @@ Deno.serve(async (req) => {
       if ((niveles[k] ?? -1) < n.nivel) { niveles[k] = n.nivel; inicio[k] = n; }
     }
     // Solo las alertas que tocan alguna fase del evento (armado, carrera o desarme)
-    const vigentes = ((alts ?? []) as Alerta[]).filter((a) => a.evento_id === ev.id && a.estado !== "levantada" && (!a.hasta || new Date(a.hasta).getTime() > ahora) && enFases(a, ev, ahora));
+    const vigentes = ((alts ?? []) as Alerta[]).filter((a) => a.evento_id === ev.id && a.estado === "vigente" && (!a.hasta || new Date(a.hasta).getTime() > ahora) && enFases(a, ev, ahora));
     const rayosEv = ((rays ?? []) as { evento_id: string; distancia_km: number }[]).filter((r) => r.evento_id === ev.id);
     const km = rayosEv.length ? Math.min(...rayosEv.map((r) => Number(r.distancia_km))) : null;
     const glm = km == null ? 0 : km < 13 ? 4 : km < 19 ? 3 : km < 24 ? 2 : 1;
@@ -720,10 +723,16 @@ Deno.serve(async (req) => {
           actual.niveles[k] = antes; // histéresis: la bajada parcial no avisa y conserva el nivel avisado
         }
       }
-      for (const a of vigentes) if (!previo.smn.includes(a.id)) cambios.push({ tipo: "smn_nueva", alerta: a });
+      // Una alerta que el SMN reemplazó (cambio de vigencia o de color) se avisa como actualización de la nueva
+      const reemplazadaPor = new Map(((alts ?? []) as Alerta[])
+        .filter((x) => x.estado === "modificada" && x.reemplazada_por && previo.smn.includes(x.id))
+        .map((x) => [x.reemplazada_por as string, x]));
+      for (const a of vigentes) if (!previo.smn.includes(a.id)) cambios.push({ tipo: "smn_nueva", alerta: a, reemplaza: reemplazadaPor.get(a.id) });
       for (const idPrev of previo.smn) {
         if (!actual.smn.includes(idPrev)) {
           const a = ((alts ?? []) as Alerta[]).find((x) => x.id === idPrev);
+          // Una alerta reemplazada no es una baja: la novedad sale con la alerta que la reemplaza
+          if (a?.estado === "modificada" && a.reemplazada_por && actual.smn.includes(a.reemplazada_por)) continue;
           // Una alerta que deja de contar por quedar fuera de las fases no se informa como levantada
           if (a && enFases(a, ev, ahora)) cambios.push({ tipo: "smn_levantada", alerta: a });
         }
