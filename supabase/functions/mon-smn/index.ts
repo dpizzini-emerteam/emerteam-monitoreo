@@ -93,6 +93,37 @@ function ventana(ev: Evento): [number, number] {
   return [dia0 - (ev.armado_dias || 3) * 86400_000, fin + 1440 * 60_000];
 }
 
+// Hora de los CAP de alertas: el SMN escribe la hora UTC con el desfase "-03:00" (verificado el 17/12/2026: el
+// archivo CAP_20261217211035 se descargó a las 22:05 UTC y declara sent 21:09:54-03:00, es decir 00:09 UTC, que
+// todavía no había ocurrido; los bloques de vigencia llegan como 03, 09, 15 y 21 h, que son 00, 06, 12 y 18 h
+// de Argentina expresadas en UTC). Si la hora de emisión coincide con la hora UTC del nombre del archivo (±45 min),
+// todas las horas del documento se leen como UTC. Si algún día el SMN lo corrige, la diferencia pasa a ser de 3 h
+// y las horas se toman tal como vienen.
+function horaUtcDelNombre(url: string): number | null {
+  const m = url.match(/CAP_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})_/);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+}
+function relojComoUtc(iso: string): string {
+  return iso.replace(/([+-]\d{2}:?\d{2}|Z)$/, "") + "Z";
+}
+function corregirHora(url: string, sent: unknown): (iso: string | null) => string | null {
+  const nombre = horaUtcDelNombre(url);
+  const s = sent ? String(sent) : "";
+  if (nombre == null || !s || !/-03:?00$/.test(s)) return (iso) => iso;
+  const comoUtc = new Date(relojComoUtc(s)).getTime();
+  if (!Number.isFinite(comoUtc) || Math.abs(comoUtc - nombre) > 45 * 60_000) return (iso) => iso;
+  return (iso) => (iso && /-03:?00$/.test(iso) ? new Date(relojComoUtc(iso)).toISOString() : iso);
+}
+
+/** Misma alerta repetida en dos archivos regionales (p. ej. Llanura y Patagonia, emitidos con 1 s de diferencia) */
+const MARGEN_DUPLICADO_MS = 5 * 60_000;
+function mismaAlerta(a: Fila, b: Fila): boolean {
+  const cerca = (x: string | null, y: string | null) =>
+    x == null || y == null ? x === y : Math.abs(new Date(x).getTime() - new Date(y).getTime()) <= MARGEN_DUPLICADO_MS;
+  return a.evento_id === b.evento_id && a.tipo === b.tipo && a.fenomeno === b.fenomeno && a.color === b.color
+    && cerca(a.desde, b.desde) && cerca(a.hasta, b.hasta);
+}
+
 async function hash(texto: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(texto));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 24);
@@ -161,8 +192,15 @@ Deno.serve(async (req) => {
   const cortos = nombresCorto(ahora);
 
   // Archivos del índice ya leídos en corridas anteriores (un CAP publicado no cambia)
-  const { data: cache } = await supabase.from("mon_smn_cache").select("url,alerta").limit(2000);
-  const enCache = new Map((cache ?? []).map((c) => [c.url as string, c.alerta as Record<string, unknown> | null]));
+  // Se consulta solo lo que figura en el índice y en tandas: la API devuelve como máximo 1000 filas por pedido y,
+  // con más de 1000 archivos guardados, los más nuevos quedaban afuera y se volvían a descargar en cada corrida
+  // (17/12/2026: 186 descargas por corrida, alguna fallaba y la lectura quedaba inválida durante 25 minutos).
+  const enCache = new Map<string, Record<string, unknown> | null>();
+  for (let i = 0; i < unicos.length; i += 50) {
+    const { data: cache, error: eC } = await supabase.from("mon_smn_cache").select("url,alerta").in("url", unicos.slice(i, i + 50));
+    if (eC) return json({ error: eC.message }, 500);
+    for (const c of cache ?? []) enCache.set(c.url as string, c.alerta as Record<string, unknown> | null);
+  }
   const aLeer = [...unicos.filter((u) => !enCache.has(u)).map((u) => ({ u, tipo: "alerta" })), ...cortos.map((u) => ({ u, tipo: "aviso_corto_plazo" }))];
   const leidos = await enLotes(aLeer, 8, async (x) => {
     const xml = await traer(x.u);
@@ -187,12 +225,17 @@ Deno.serve(async (req) => {
     const alerta = d.alerta as Record<string, unknown> | null;
     if (!alerta || alerta.status !== "Actual" || alerta.msgType === "Cancel") continue;
     const tipo = d.u.includes("/avisocortoplazo/") || String(alerta.identifier ?? "").includes("corto") ? "aviso_corto_plazo" : d.tipo;
+    const hora = corregirHora(d.u, alerta.sent);
     for (const info of lista(alerta.info as Record<string, unknown> | Record<string, unknown>[])) {
       const severidad = String(info.severity ?? "");
       const color = COLOR[severidad];
       if (!color) continue;
-      const desde = String(info.onset ?? info.effective ?? alerta.sent ?? "") || null;
-      const hasta = String(info.expires ?? "") || null;
+      // El identificador se arma con la hora tal como la publica el SMN, para que las alertas ya registradas
+      // conserven su id; lo que se guarda y se compara es la hora corregida.
+      const desdeCap = String(info.onset ?? info.effective ?? alerta.sent ?? "") || null;
+      const hastaCap = String(info.expires ?? "") || null;
+      const desde = hora(desdeCap);
+      const hasta = hora(hastaCap);
       const t0 = desde ? new Date(desde).getTime() : ahora;
       const t1 = hasta ? new Date(hasta).getTime() : t0 + 6 * 3600_000;
       if (t1 < ahora) continue;
@@ -203,10 +246,10 @@ Deno.serve(async (req) => {
             if (t1 < v0 || t0 > v1) continue;
             if (!dentro(Number(ev.lat), Number(ev.lon), String(pol))) continue;
             const fenomeno = limpiarFenomeno(info, tipo);
-            const id = await hash([tipo, ev.id, fenomeno, color, desde, hasta].join("|"));
+            const id = await hash([tipo, ev.id, fenomeno, color, desdeCap, hastaCap].join("|"));
             filas.set(id, {
               id, evento_id: ev.id, fenomeno, color, desde, hasta,
-              emitida: String(alerta.sent ?? "") || null, estado: "vigente",
+              emitida: hora(String(alerta.sent ?? "") || null), estado: "vigente",
               zona: String(area.areaDesc ?? "").trim().slice(0, 500) || null,
               tipo, severidad, fuente_url: d.u,
               descripcion: textoCap(info.description), instruccion: textoCap(info.instruction),
@@ -215,6 +258,22 @@ Deno.serve(async (req) => {
         }
       }
     }
+  }
+
+  // 2b. Una misma alerta publicada en dos archivos regionales se guarda una sola vez. Se conserva la que ya estaba
+  //     registrada como vigente y, si no, la de id menor, para que la elección no cambie de una corrida a otra
+  //     (la otra figuraría como ausente y se avisaría como cambio).
+  {
+    const ids = [...filas.keys()];
+    const { data: yaVigentes } = ids.length
+      ? await supabase.from("mon_alertas_smn").select("id").in("id", ids).eq("estado", "vigente")
+      : { data: [] as { id: string }[] };
+    const registradas = new Set((yaVigentes ?? []).map((x) => x.id as string));
+    const orden = [...filas.values()].sort((a, b) =>
+      Number(registradas.has(b.id)) - Number(registradas.has(a.id)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const elegidas: Fila[] = [];
+    for (const f of orden) if (!elegidas.some((e) => mismaAlerta(e, f))) elegidas.push(f);
+    for (const id of ids) if (!elegidas.some((e) => e.id === id)) filas.delete(id);
   }
 
   // 3. Guardar nuevas (las ya registradas quedan igual)

@@ -236,6 +236,25 @@ function adaptar(texto: string, d?: string | null): string {
 }
 type Nivel = { evento_id: string; fase: string; variable: string; desde: string; hasta: string; nivel: number; confianza: string | null };
 type Alerta = { id: string; evento_id: string; fenomeno: string; color: string; desde: string | null; hasta: string | null; estado: string; tipo: string; descripcion?: string | null; instruccion?: string | null; reemplazada_por?: string | null };
+
+// Reemisiones del SMN: márgenes para reconocer la misma alerta publicada otra vez
+const MARGEN_SMN_MS = 5 * 60_000;
+const ms = (t: string | null) => (t ? Date.parse(t) : NaN);
+const cerca = (a: string | null, b: string | null) => (a == null && b == null) || Math.abs(ms(a) - ms(b)) <= MARGEN_SMN_MS;
+function solapan(x: Alerta, y: Alerta): boolean {
+  const xd = ms(x.desde) || -Infinity, xh = ms(x.hasta) || Infinity, yd = ms(y.desde) || -Infinity, yh = ms(y.hasta) || Infinity;
+  return xd < yh && yd < xh;
+}
+function mismaVentana(x: Alerta, y: Alerta): boolean {
+  return x.evento_id === y.evento_id && x.tipo === y.tipo && x.fenomeno === y.fenomeno && x.color === y.color && cerca(x.desde, y.desde) && cerca(x.hasta, y.hasta);
+}
+// Continuación: mismo color y mismo fin, y el inicio nuevo no adelanta el anterior ni queda en el futuro
+function esContinuacion(prev: Alerta, a: Alerta, ahora: number): boolean {
+  if (prev.color !== a.color || !cerca(prev.hasta, a.hasta)) return false;
+  const d = ms(a.desde), dp = ms(prev.desde);
+  if (Number.isNaN(d)) return Number.isNaN(dp);
+  return (Number.isNaN(dp) || d >= dp - MARGEN_SMN_MS) && d <= ahora + 2 * MARGEN_SMN_MS;
+}
 type Estado = { niveles: Record<string, number>; smn: string[]; glm: number; ens?: Record<string, string>; dia?: string; n_pron?: number; pend?: Cambio[] };
 type Config = { rayos: boolean; viento: boolean; viento_nivel: number; tormenta: boolean; calor: boolean; calor_nivel: number; lluvia: boolean; probabilistico: boolean };
 const CONFIG_BASE: Config = { rayos: true, viento: false, viento_nivel: 2, tormenta: false, calor: false, calor_nivel: 2, lluvia: false, probabilistico: false };
@@ -724,15 +743,34 @@ Deno.serve(async (req) => {
         }
       }
       // Una alerta que el SMN reemplazó (cambio de vigencia o de color) se avisa como actualización de la nueva
-      const reemplazadaPor = new Map(((alts ?? []) as Alerta[])
+      const todas = (alts ?? []) as Alerta[];
+      const reemplazadaPor = new Map(todas
         .filter((x) => x.estado === "modificada" && x.reemplazada_por && previo.smn.includes(x.id))
         .map((x) => [x.reemplazada_por as string, x]));
-      for (const a of vigentes) if (!previo.smn.includes(a.id)) cambios.push({ tipo: "smn_nueva", alerta: a, reemplaza: reemplazadaPor.get(a.id) });
+      // Si mon-smn todavía no marcó la anterior como modificada (lectura incompleta del SMN), se busca entre las
+      // avisadas una del mismo evento y fenómeno cuya vigencia se superponga con la nueva
+      const predecesora = (a: Alerta) => reemplazadaPor.get(a.id) ?? todas.find((x) => previo.smn.includes(x.id)
+        && x.id !== a.id && x.evento_id === a.evento_id && x.tipo === a.tipo && x.fenomeno === a.fenomeno
+        && !actual.smn.includes(x.id) && x.estado !== "levantada" && solapan(x, a));
+      const yaInferidas = new Set<string>();
+      const nuevasDelTurno: Alerta[] = [];
+      for (const a of vigentes) {
+        if (previo.smn.includes(a.id)) continue;
+        // El SMN publica la misma alerta en dos archivos regionales: una sola novedad por corrida
+        if (nuevasDelTurno.some((n) => mismaVentana(n, a))) continue;
+        nuevasDelTurno.push(a);
+        const prev = predecesora(a);
+        if (prev) yaInferidas.add(prev.id);
+        // Reemisión sin cambio material (mismo color y mismo fin, inicio corrido a la hora de emisión): no se avisa
+        if (prev && esContinuacion(prev, a, ahora)) continue;
+        cambios.push({ tipo: "smn_nueva", alerta: a, reemplaza: prev });
+      }
       for (const idPrev of previo.smn) {
         if (!actual.smn.includes(idPrev)) {
-          const a = ((alts ?? []) as Alerta[]).find((x) => x.id === idPrev);
+          const a = todas.find((x) => x.id === idPrev);
           // Una alerta reemplazada no es una baja: la novedad sale con la alerta que la reemplaza
           if (a?.estado === "modificada" && a.reemplazada_por && actual.smn.includes(a.reemplazada_por)) continue;
+          if (yaInferidas.has(idPrev)) continue;
           // Una alerta que deja de contar por quedar fuera de las fases no se informa como levantada
           if (a && enFases(a, ev, ahora)) cambios.push({ tipo: "smn_levantada", alerta: a });
         }
