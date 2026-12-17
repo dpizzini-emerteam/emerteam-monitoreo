@@ -10,6 +10,7 @@ import { Eventos } from "./paginas/Eventos";
 import { EventoVista } from "./paginas/EventoVista";
 import { Equipo } from "./paginas/Equipo";
 import { Medios, PronosticoMedios } from "./paginas/Medios";
+import { Baja } from "./paginas/Baja";
 import { ProductoraDetalle, Productoras } from "./paginas/Productoras";
 import { Comando } from "./paginas/Comando";
 import { Informe } from "./paginas/Informe";
@@ -111,6 +112,8 @@ function Raiz() {
 
 // Se crea después de procesar el enlace del correo, para que lea la ruta ya limpia
 const crearRouter = () => createHashRouter([
+  // Baja del pronóstico para medios desde el enlace del correo: pública, sin ingreso
+  { path: "/baja/:token", element: <Baja />, errorElement: <ErrorPagina /> },
   {
     path: "/",
     element: <Raiz />,

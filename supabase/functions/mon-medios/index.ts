@@ -6,12 +6,17 @@
 //    pronostica con la misma corrección y la misma escala (banderas del ACSM) que los eventos;
 //  · envía a cada medio nuevo el correo de alta con los términos de uso.
 // A pedido de un editor de EMERTEAM (sesión de la web): vista previa ("vista") y envío de prueba a sí mismo ("prueba").
+// Baja desde el correo (17/12/2026): enlace personal al pie (página de la web con botón de confirmación) y baja en un clic
+// del cliente de correo (encabezados List-Unsubscribe y List-Unsubscribe-Post, RFC 8058).
 // Las zonas repiten config/umbrales.json → medios: si se cambian allá, cambiarlas también acá.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import nodemailer from "npm:nodemailer@6.9.16";
 
 const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const WEB = Deno.env.get("MON_URL_WEB") ?? "https://riesgoambiental.emerteam.com.ar";
+const FUNCION = `${Deno.env.get("SUPABASE_URL")}/functions/v1/mon-medios`;
+const MARCA_BAJA = "%%BAJA%%"; // lugar del enlace de baja en el pie; se completa por destinatario al enviar
+const ES_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ZONAS = [
   { zid: "palermo", nombre: "Palermo", direccion: "Av. Figueroa Alcorta y Dorrego", lat: -34.5654, lon: -58.4201, en: "En Palermo" },
@@ -48,7 +53,7 @@ const TERMINOS = [
   ["Fuentes de datos", "El pronóstico usa datos del Servicio Meteorológico Nacional, del Centro Europeo de Pronósticos a Mediano Plazo (ECMWF) y de la NOAA, cuyas licencias exigen citarlos. Cada correo incluye esa mención."],
   ["Disponibilidad", "El envío es automático y depende de datos de terceros. EMERTEAM puede demorar, suspender o modificar el servicio, y no garantiza que cada envío llegue a horario."],
   ["Responsabilidad", "La información se brinda tal como resulta del cálculo. En la medida en que lo permite la ley, EMERTEAM no responde por las decisiones que terceros tomen a partir de ella ni por el uso que el medio haga del material fuera de estos términos."],
-  ["Datos personales", "Las direcciones de correo de los medios se usan solo para este envío y no se ceden a terceros. Para darse de baja o modificar una dirección, basta escribir a info@emerteam.com.ar."],
+  ["Datos personales", "Las direcciones de correo de los medios se usan solo para este envío y no se ceden a terceros. Para darse de baja, basta usar el enlace que figura al pie de cada correo o escribir a info@emerteam.com.ar; para modificar una dirección, escribir a esa misma casilla."],
   ["Cambios", "EMERTEAM puede actualizar estos términos y lo informa por correo a los medios registrados. Seguir usando el servicio implica aceptar la versión vigente."],
 ];
 
@@ -295,10 +300,22 @@ ${cuerpo}
 ${pie ? `<div style="font:12px Arial,sans-serif;color:#7C7C7C;margin-top:10px">${esc(pie)}</div>` : ""}
 </td></tr>
 <tr><td style="padding:16px 22px 20px">
-<p style="font:11px/1.55 Arial,sans-serif;color:#666;margin:0">WBGT estimado hora por hora por el método de Liljegren con modelos de pronóstico (ECMWF, NOAA GFS y WRF del Servicio Meteorológico Nacional), corregidos con estaciones del SMN. Fuentes: Servicio Meteorológico Nacional, ECMWF y NOAA. No es una medición en el lugar. Está orientado al estrés térmico durante el ejercicio y no reemplaza a los avisos oficiales: ante cualquier alerta del Servicio Meteorológico Nacional, prevalece la información oficial. Al difundirlo, citar «Pronóstico de estrés térmico EMERTEAM». También se puede consultar en ${WEB.replace(/^https?:\/\//, "")} con este mismo correo. Para darse de baja: info@emerteam.com.ar.</p></td></tr>
+<p style="font:11px/1.55 Arial,sans-serif;color:#666;margin:0">WBGT estimado hora por hora por el método de Liljegren con modelos de pronóstico (ECMWF, NOAA GFS y WRF del Servicio Meteorológico Nacional), corregidos con estaciones del SMN. Fuentes: Servicio Meteorológico Nacional, ECMWF y NOAA. No es una medición en el lugar. Está orientado al estrés térmico durante el ejercicio y no reemplaza a los avisos oficiales: ante cualquier alerta del Servicio Meteorológico Nacional, prevalece la información oficial. Al difundirlo, citar «Pronóstico de estrés térmico EMERTEAM». También se puede consultar en ${WEB.replace(/^https?:\/\//, "")} con este mismo correo. ${MARCA_BAJA}</p></td></tr>
 <tr><td style="background:#111111;color:#cfcfcf;font:12px Arial,sans-serif;padding:10px 22px;border-top:3px solid #FF6A1A">EMERTEAM | Sports Risks &amp; Emergency Management · <a href="https://www.emerteam.com.ar" style="color:#FF6A1A;text-decoration:none">www.emerteam.com.ar</a></td></tr>
 </table></td></tr></table></body></html>`;
 }
+
+// Pie de baja: enlace personal para cada medio; para la copia interna, el archivo y las pruebas, la casilla de contacto
+function personalizar(html: string, token: string | null): string {
+  const pie = token
+    ? `Para dejar de recibirlo, <a href="${WEB}/#/baja/${token}" style="color:#FF6A1A;font-weight:700">darse de baja</a>.`
+    : "Para darse de baja: info@emerteam.com.ar.";
+  return html.replace(MARCA_BAJA, pie);
+}
+const encabezadosBaja = (token: string) => ({
+  "List-Unsubscribe": `<${FUNCION}?baja=${token}>, <mailto:info@emerteam.com.ar?subject=Baja%20del%20Pron%C3%B3stico%20de%20estr%C3%A9s%20t%C3%A9rmico>`,
+  "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+});
 
 const textoPlano = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<br\s*\/?>/g, "\n").replace(/<\/(div|p|tr|td)>/g, "\n").replace(/<[^>]+>/g, "")
   .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/\n\s*\n+/g, "\n\n").trim();
@@ -367,24 +384,28 @@ async function transporte() {
   return { t, de: { name: "EMERTEAM", address: smtp.remitente } };
 }
 
-async function destinatarios(): Promise<string[]> {
-  const { data } = await supabase.from("mon_medios").select("email").eq("activo", true);
-  return [...new Set([...(data ?? []).map((m) => String(m.email).toLowerCase()), ...COPIA])];
+async function destinatarios(): Promise<{ email: string; token: string | null }[]> {
+  const { data } = await supabase.from("mon_medios").select("email,baja_token").eq("activo", true);
+  const medios = (data ?? []).map((m) => ({ email: String(m.email).toLowerCase(), token: String(m.baja_token) }));
+  return [...medios, ...COPIA.filter((c) => !medios.some((m) => m.email === c)).map((email) => ({ email, token: null }))];
 }
 
 async function enviar(tipo: Tipo, dia: string, ahora: number, fer: Set<string>) {
   const c = await armar(tipo, dia, ahora, fer);
   if ("sinDatos" in c) return { tipo, dia, enviado: false, motivo: c.sinDatos };
   // Reserva el envío antes de mandar: dos corridas superpuestas no duplican correos
-  const { data: fila, error } = await supabase.from("mon_medios_envios").insert({ dia, tipo, asunto: c.asunto, html: c.html, detalle: c.detalle }).select("id").maybeSingle();
+  const { data: fila, error } = await supabase.from("mon_medios_envios").insert({ dia, tipo, asunto: c.asunto, html: personalizar(c.html, null), detalle: c.detalle }).select("id").maybeSingle();
   if (error || !fila) return { tipo, dia, enviado: false, motivo: error?.message ?? "ya enviado" };
   const tr = await transporte();
   if (!tr) return { tipo, dia, enviado: false, motivo: "sin credencial de correo" };
   let n = 0;
   const errores: string[] = [];
   for (const d of await destinatarios()) {
-    try { await tr.t.sendMail({ from: tr.de, to: d, subject: c.asunto, html: c.html, text: textoPlano(c.html) }); n++; }
-    catch (e) { errores.push(`${d}: ${String(e).slice(0, 160)}`); }
+    const html = personalizar(c.html, d.token);
+    try {
+      await tr.t.sendMail({ from: tr.de, to: d.email, subject: c.asunto, html, text: textoPlano(html) + (d.token ? `\n\nEnlace de baja: ${WEB}/#/baja/${d.token}` : ""), headers: d.token ? encabezadosBaja(d.token) : undefined });
+      n++;
+    } catch (e) { errores.push(`${d.email}: ${String(e).slice(0, 160)}`); }
   }
   tr.t.close();
   await supabase.from("mon_medios_envios").update({ destinatarios: n, detalle: { ...c.detalle, errores } }).eq("id", fila.id);
@@ -393,7 +414,7 @@ async function enviar(tipo: Tipo, dia: string, ahora: number, fer: Set<string>) 
 
 // Alta de un medio: correo de bienvenida con los términos de uso (una sola vez)
 async function avisarAltas() {
-  const { data: altas } = await supabase.from("mon_medios").select("id,medio,programa,nombre,email").eq("activo", true).is("terminos_enviados_en", null);
+  const { data: altas } = await supabase.from("mon_medios").select("id,medio,programa,nombre,email,baja_token").eq("activo", true).is("terminos_enviados_en", null);
   if (!altas?.length) return 0;
   const tr = await transporte();
   if (!tr) return 0;
@@ -411,7 +432,11 @@ async function avisarAltas() {
 <p style="font:13px/1.55 Arial,sans-serif;color:#222;margin:10px 0 0">Recibir y difundir el pronóstico implica aceptar estos términos.</p></td></tr>`;
     const html = marco("Pronóstico de estrés térmico", "Alta en el servicio", "Sábados, domingos y feriados · 7 a 11 h", cuerpo, "");
     try {
-      await tr.t.sendMail({ from: tr.de, to: a.email, bcc: COPIA, subject: "Alta en el Pronóstico de estrés térmico EMERTEAM", html, text: textoPlano(html) });
+      // El medio recibe su enlace de baja personal; la copia interna va aparte, sin ese enlace
+      const propio = personalizar(html, String(a.baja_token));
+      await tr.t.sendMail({ from: tr.de, to: a.email, subject: "Alta en el Pronóstico de estrés térmico EMERTEAM", html: propio, text: `${textoPlano(propio)}\n\nEnlace de baja: ${WEB}/#/baja/${a.baja_token}`, headers: encabezadosBaja(String(a.baja_token)) });
+      const copia = personalizar(html, null);
+      await tr.t.sendMail({ from: tr.de, to: COPIA, subject: `Copia · Alta de ${a.email} en el Pronóstico de estrés térmico EMERTEAM`, html: copia, text: textoPlano(copia) }).catch(() => {});
       await supabase.from("mon_medios").update({ terminos_enviados_en: new Date().toISOString() }).eq("id", a.id);
       n++;
     } catch (e) { console.error("alta", a.email, String(e)); }
@@ -442,6 +467,42 @@ async function programado(ahora: number, fer: Set<string>) {
   return res;
 }
 
+// Baja y reactivación desde el enlace del correo (sin sesión: el identificador personal es la credencial)
+async function infoBaja(token: string) {
+  if (!ES_TOKEN.test(token)) return null;
+  const { data } = await supabase.from("mon_medios").select("id,email,medio,programa,activo").eq("baja_token", token).maybeSingle();
+  return data;
+}
+async function darDeBaja(token: string, via: string) {
+  const m = await infoBaja(token);
+  if (!m) return false;
+  if (!m.activo) return true;
+  const { error } = await supabase.from("mon_medios").update({ activo: false, baja_en: new Date().toISOString() }).eq("id", m.id);
+  if (error) return false;
+  const tr = await transporte();
+  if (tr) {
+    const quien = `${m.email}${m.medio ? ` (${m.medio}${m.programa ? `, ${m.programa}` : ""})` : ""}`;
+    await tr.t.sendMail({ from: tr.de, to: COPIA, subject: `Baja del Pronóstico de estrés térmico EMERTEAM · ${m.medio ?? m.email}`,
+      text: `${quien} se dio de baja ${via}. Quedó pausado en la sección Medios de ${WEB.replace(/^https?:\/\//, "")}, desde donde se puede reactivar.` }).catch(() => {});
+    tr.t.close();
+  }
+  return true;
+}
+async function resuscribir(token: string) {
+  const m = await infoBaja(token);
+  if (!m) return false;
+  if (m.activo) return true;
+  const { error } = await supabase.from("mon_medios").update({ activo: true, baja_en: null }).eq("id", m.id);
+  if (error) return false;
+  const tr = await transporte();
+  if (tr) {
+    await tr.t.sendMail({ from: tr.de, to: COPIA, subject: `Reactivación del Pronóstico de estrés térmico EMERTEAM · ${m.medio ?? m.email}`,
+      text: `${m.email} volvió a suscribirse desde el enlace del correo.` }).catch(() => {});
+    tr.t.close();
+  }
+  return true;
+}
+
 async function editor(req: Request): Promise<string | null> {
   const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return null;
@@ -456,6 +517,22 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return json({ ok: true });
   const ahora = Date.now();
   const fer = await feriados();
+  // Baja en un clic desde el cliente de correo (POST, RFC 8058); si alguien abre esa dirección, va a la página de baja
+  const qBaja = new URL(req.url).searchParams.get("baja");
+  if (qBaja) {
+    if (req.method === "POST") return json({ ok: await darDeBaja(qBaja, "con el botón de baja de su programa de correo") });
+    return new Response(null, { status: 302, headers: { location: `${WEB}/#/baja/${encodeURIComponent(qBaja)}` } });
+  }
+  const cuerpo = req.method === "POST" ? await req.clone().json().catch(() => ({})) : {};
+  if (["baja_info", "baja", "resuscribir"].includes(cuerpo.accion)) {
+    const token = String(cuerpo.token ?? "");
+    if (cuerpo.accion === "baja_info") {
+      const m = await infoBaja(token);
+      return json(m ? { ok: true, email: m.email, medio: m.medio, activo: m.activo } : { ok: false });
+    }
+    const ok = cuerpo.accion === "baja" ? await darDeBaja(token, "desde el enlace del correo") : await resuscribir(token);
+    return json({ ok });
+  }
   const clave = req.headers.get("x-mon-cron") ?? "";
   const { data: cron } = clave ? await supabase.rpc("mon_validar_cron", { clave }) : { data: false };
   try {
@@ -471,11 +548,13 @@ Deno.serve(async (req) => {
         if (q.get("prueba")) {
           const tr = await transporte();
           if (!tr) return json({ ok: false, motivo: "sin credencial de correo" });
-          await tr.t.sendMail({ from: tr.de, to: COPIA[0], subject: `PRUEBA · ${c.asunto}`, html: c.html, text: textoPlano(c.html) });
+          const h = personalizar(c.html, null);
+          await tr.t.sendMail({ from: tr.de, to: COPIA[0], subject: `PRUEBA · ${c.asunto}`, html: h, text: textoPlano(h) });
           tr.t.close();
           return json({ ok: true, enviado_a: COPIA[0], asunto: c.asunto });
         }
-        return json({ ok: true, asunto: c.asunto, dia: dq, texto: textoPlano(c.html), html: c.html });
+        const h = personalizar(c.html, null);
+        return json({ ok: true, asunto: c.asunto, dia: dq, texto: textoPlano(h), html: h });
       }
       const zonas = await prepararZonas(diaLocal(ahora), fer);
       const altas = await avisarAltas();
@@ -485,7 +564,7 @@ Deno.serve(async (req) => {
     // Pedidos de la web: solo editores de EMERTEAM
     const email = await editor(req);
     if (!email) return json({ error: "no autorizado" }, 401);
-    const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
+    const body = cuerpo;
     const tipo = (body.tipo ?? "definitivo") as Tipo;
     // Día: el indicado o el próximo día cubierto (hoy incluido)
     let dia = String(body.dia ?? "");
@@ -496,11 +575,12 @@ Deno.serve(async (req) => {
     if (body.accion === "prueba") {
       const tr = await transporte();
       if (!tr) return json({ ok: false, motivo: "sin credencial de correo" });
-      await tr.t.sendMail({ from: tr.de, to: email, subject: `PRUEBA · ${c.asunto}`, html: c.html, text: textoPlano(c.html) });
+      const h = personalizar(c.html, null);
+      await tr.t.sendMail({ from: tr.de, to: email, subject: `PRUEBA · ${c.asunto}`, html: h, text: textoPlano(h) });
       tr.t.close();
       return json({ ok: true, enviado_a: email, asunto: c.asunto });
     }
-    return json({ ok: true, asunto: c.asunto, html: c.html, dia });
+    return json({ ok: true, asunto: c.asunto, html: personalizar(c.html, null), dia });
   } catch (e) {
     console.error(e);
     return json({ error: String((e as Error).message ?? e) }, 500);
