@@ -323,7 +323,7 @@ export function EventoVista() {
               <div className="rotulo">Fuentes y metodología</div>
               <p className="chico" style={{ marginBottom: 0 }}>
                 Modelos ECMWF IFS (CC BY 4.0), NOAA GFS y WRF del SMN a 4 km hasta 72 h (Fuente: Servicio Meteorológico Nacional, CC BY 2.5 AR); avisos oficiales del SMN. WBGT estimado hora por hora por el método de Liljegren et al. (2008). Índice UV con cielo despejado: MET Norway, Locationforecast 2.0 (CC BY 4.0), categorías OMS (2002).
-                Escala de estrés térmico: World Athletics (2020). Cada recomendación indica su fuente y su tipo.
+                Escala de estrés térmico: banderas del ACSM (2007) para running, aguas abiertas y montaña; World Triathlon y UCI en triatlón y ciclismo. Cada recomendación indica su fuente y su tipo.
                 Cada modelo se corrige con las observaciones de hasta dos estaciones del SMN a menos de 60 km (sesgo de temperatura de día y de noche, punto de rocío y viento, últimas 72 h, con al menos 12 horas comparables);
                 la corrección se atenúa con la distancia (completa hasta 25 km, la mitad a 60 km) y se recalcula el WBGT. Los modelos se combinan con un promedio ponderado por su error medido en la zona;
                 tormenta, precipitación y dirección del viento salen del modelo prioritario.
@@ -632,7 +632,7 @@ function DiaCarrera({ serie, v, ev }: { serie: Map<number, Pronostico & { n: num
             ))}
           </div>
         </div>
-        <span className="chico">Escala y colores WBGT: {escala.variable === "wbgt" ? "World Athletics (2020), Tabla 1; «Riesgo bajo» corresponde a «Almost Safe»" : escala.variable === "wbgt_wt" ? "World Triathlon, regla 10.3 (banderas)" : "UCI, Parte 2, Anexo C (zonas)"}{conWct ? " · sensación térmica por viento informativa (sin umbral de decisión)" : ""} · viento medio y ráfaga en km/h a 10 m, con la dirección de donde viene · {FUENTE_UV} · las horas fuera de la exposición se muestran atenuadas como contexto.</span>
+        <span className="chico">Escala y colores WBGT: {escala.variable === "wbgt" ? "banderas del ACSM (2007) para carreras de calle y eventos de participación masiva" : escala.variable === "wbgt_wt" ? "World Triathlon, regla 10.3 (banderas)" : "UCI, Parte 2, Anexo C (zonas)"}{conWct ? " · sensación térmica por viento informativa (sin umbral de decisión)" : ""} · viento medio y ráfaga en km/h a 10 m, con la dirección de donde viene · {FUENTE_UV} · las horas fuera de la exposición se muestran atenuadas como contexto.</span>
       </div>
     </section>
   );
@@ -844,7 +844,7 @@ function AjusteLocal({ ev, sesgos, pron }: { ev: Evento; sesgos: Sesgo[]; pron: 
   );
 }
 
-/** Color legible del nivel sobre fondo claro: los tonos muy claros (WBGT «Precaución», blanco) pasan a texto oscuro */
+/** Color legible del nivel sobre fondo claro: los tonos muy claros (bandera amarilla, blanco) pasan a texto oscuro */
 function colorTextoNivel(c: string): string {
   const x = c.replace("#", "");
   if (x.length !== 6) return "var(--texto)";

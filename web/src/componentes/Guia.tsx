@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import U from "../../../config/umbrales.json";
 import { fmtDia, fmtHora, num, type AlertaSMN, type Nivel } from "../datos";
 import {
-  COLOR_NIVEL, estiloNivel, estiloWA, NOMBRE_FASE, NOMBRE_VARIABLE, NOMBRE_WA, nombreNivel, recomendacion, REGLAS, TIPO_FUENTE,
+  COLOR_NIVEL, estiloNivel, NOMBRE_FASE, NOMBRE_VARIABLE, nombreNivel, recomendacion, REGLAS, TIPO_FUENTE,
 } from "../reglas";
 import { Icono, type TipoIcono } from "./Icono";
 import { DISCIPLINAS, ESCALAS, confDisciplina, estiloCalor, nombreDisciplina } from "../disciplinas";
@@ -71,13 +71,13 @@ function Fuente({ regla }: { regla: keyof typeof REGLAS }) {
 }
 
 export function Guia({ ctx }: { ctx: Contexto }) {
-  const wa = U.wbgt_wa.cortes;
-  const rangoWA = [`< ${coma(wa[0])} °C`, `${coma(wa[0])} a ${coma(wa[1])} °C`, `${coma(wa[1])} a ${coma(wa[2])} °C`, `${coma(wa[2])} a ${coma(wa[3])} °C`, `> ${coma(wa[3])} °C`];
-  const nombreWAen = ["Almost Safe", "Caution", "Warning", "Severe Warning", "Danger"];
+  const ac = U.wbgt_acsm.cortes;
+  const rangoACSM = [`< ${coma(ac[0])} °C`, `${coma(ac[0])} a ${coma(ac[1])} °C`, `${coma(ac[1])} a ${coma(ac[2])} °C`, `> ${coma(ac[2])} °C`];
+  const nombreACSMen = ["Green flag", "Yellow flag", "Red flag", "Black flag"];
   const r = U.rayos;
   const c = U.confianza;
   const w = U.ventanas;
-  const sinAccionWA = "Sin medidas adicionales: dispositivo y vigilancia habituales.";
+  const sinAccionACSM = "Sin medidas adicionales: dispositivo y vigilancia habituales. Con bandera verde el riesgo baja, pero el golpe de calor por esfuerzo todavía puede ocurrir.";
 
   return (
     <div className="guia">
@@ -110,7 +110,7 @@ export function Guia({ ctx }: { ctx: Contexto }) {
             </tbody>
           </table>
         </div>
-        <p className="chico">El estrés térmico de los participantes usa la escala y los colores oficiales de World Athletics; el resto de las variables, el semáforo EMERTEAM. Los dos códigos no se mezclan.</p>
+        <p className="chico">El estrés térmico de los participantes usa las banderas de su escala (en running, las del ACSM, que son las que se exhiben en terreno); el resto de las variables, el semáforo EMERTEAM. Los dos códigos no se mezclan.</p>
 
         <h3>Orden de prioridad de la información</h3>
         <ol className="guia-lista">
@@ -153,24 +153,25 @@ export function Guia({ ctx }: { ctx: Contexto }) {
       </Seccion>
 
       <Seccion id="g-calor" titulo="Estrés térmico de participantes" icono="termometro" organizador={
-        <p>El <b>WBGT</b> resume en un solo valor el efecto combinado de temperatura, humedad, sol y viento sobre quien compite. Es el índice que usa World Athletics para decidir medidas por calor. El riesgo se concentra en el <b>último cuarto</b> de la carrera y en el <b>grupo de mayor riesgo: hombres mayores de 35 años</b>.</p>
+        <p>El <b>WBGT</b> resume en un solo valor el efecto combinado de temperatura, humedad, sol y viento sobre quien compite. Es el índice que usan World Athletics y el ACSM para decidir medidas por calor. El riesgo se concentra en el <b>último cuarto</b> de la carrera y en el <b>grupo de mayor riesgo: hombres mayores de 35 años</b>.</p>
       }>
         <EnEsteEvento ctx={ctx} variables={["wbgt"]} />
         <div className="desplaza">
           <table className="tabla guia-tabla">
-            <thead><tr><th>WBGT</th><th>Nivel World Athletics</th><th>Medidas recomendadas</th></tr></thead>
+            <thead><tr><th>WBGT</th><th>Bandera (ACSM)</th><th>Medidas recomendadas</th></tr></thead>
             <tbody>
-              {NOMBRE_WA.map((n, i) => (
+              {ESCALAS.wbgt.niveles.map((n, i) => (
                 <tr key={n}>
-                  <td style={{ whiteSpace: "nowrap" }}><b>{rangoWA[i]}</b></td>
-                  <td><span className="badge" style={estiloWA(i)}>{n}</span><div className="chico">{nombreWAen[i]}</div></td>
-                  <td>{recomendacion("wbgt", i, "carrera") ?? sinAccionWA}</td>
+                  <td style={{ whiteSpace: "nowrap" }}><b>{rangoACSM[i]}</b></td>
+                  <td><span className="badge" style={estiloCalor("wbgt", i)}>{n}</span><div className="chico">{nombreACSMen[i]}</div></td>
+                  <td>{recomendacion("wbgt", i, "carrera") ?? sinAccionACSM}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <Fuente regla="wa2020_wbgt" />
+        <Fuente regla="acsm2007_wbgt" />
+        <p className="chico">La tabla 1 de las guías médicas de World Athletics (2020), con cortes en 21, 25, 28 y 30 °C, corresponde a los eventos de la World Athletics Series (campeonatos de élite) y no se usa para carreras de participación masiva. «Por encima de 28 °C» se toma desde 28,0 °C por prudencia. El ACSM agrega una bandera blanca por debajo de 10 °C para el riesgo de hipotermia, que la web no usa como nivel de calor.</p>
         <Fuente regla="emt_wbgt_viento_min" />
         <Tecnico>
           <p>WBGT estimado: método de Liljegren et al. (2008) con temperatura, humedad, presión, viento y radiación solar del pronóstico, hora por hora. Por la radiación, el valor de mediodía puede superar al de la tarde aunque la temperatura sea mayor después.</p>
@@ -388,12 +389,12 @@ export function Guia({ ctx }: { ctx: Contexto }) {
         <p className="chico">Triatlón: bandera roja y negra según World Triathlon; azul y naranja con medidas de EMERTEAM. Ciclismo: medidas del Anexo C de la UCI. «Por encima de 28 °C» se toma desde 28,0 °C por prudencia.</p>
 
         <h3>Calor · aguas abiertas</h3>
-        <p>Durante el nado <b>manda la temperatura del agua</b>: en el agua el sudor no evapora y, cuando el agua se acerca a la temperatura de la piel, el nadador acumula calor. El WBGT del aire (escala World Athletics) se usa para las fases en tierra (espera, salida del agua) y para el personal embarcado.</p>
+        <p>Durante el nado <b>manda la temperatura del agua</b>: en el agua el sudor no evapora y, cuando el agua se acerca a la temperatura de la piel, el nadador acumula calor. El WBGT del aire (banderas del ACSM) se usa para las fases en tierra (espera, salida del agua) y para el personal embarcado.</p>
         <div className="desplaza">
           <table className="tabla guia-tabla">
             <thead><tr><th>WBGT</th><th>Medida para aguas abiertas</th></tr></thead>
             <tbody>
-              {[1, 2, 3, 4].map((i) => (
+              {[1, 2, 3].map((i) => (
                 <tr key={i}><td><span className="badge" style={estiloCalor("wbgt", i)}>{ESCALAS.wbgt.niveles[i]}</span> <span className="chico">{ESCALAS.wbgt.rangos[i]}</span></td><td>{recomendacion("wbgt", i, "carrera", "aguas_abiertas")}</td></tr>
               ))}
             </tbody>
@@ -474,7 +475,7 @@ export function Guia({ ctx }: { ctx: Contexto }) {
             <tbody>
               {Object.entries(REGLAS).map(([k, v]) => (
                 <tr key={k}>
-                  <td>{{ wa2020_wbgt: "Calor · participantes (World Athletics)", srt30_2023_tgbh: "Calor · personal", emt_wbgt_viento_min: "WBGT estimado · piso de viento", emt_viento_A: "Viento · ultralivianas", emt_viento_B: "Viento · superficies de vela", emt_viento_C: "Viento · estructuras ingenieriles", emt_tormenta_cape: "Tormenta", emt_lluvia_intensidad: "Lluvia intensa", emt_suelo_saturado: "Suelo saturado", wt_wbgt: "Calor · atletas de triatlón", aa_calor: "Calor · nadadores (medidas)", uci_wbgt: "Calor · ciclistas" }[k] ?? k}</td>
+                  <td>{{ acsm2007_wbgt: "Calor · participantes (banderas del ACSM)", srt30_2023_tgbh: "Calor · personal", emt_wbgt_viento_min: "WBGT estimado · piso de viento", emt_viento_A: "Viento · ultralivianas", emt_viento_B: "Viento · superficies de vela", emt_viento_C: "Viento · estructuras ingenieriles", emt_tormenta_cape: "Tormenta", emt_lluvia_intensidad: "Lluvia intensa", emt_suelo_saturado: "Suelo saturado", wt_wbgt: "Calor · atletas de triatlón", aa_calor: "Calor · nadadores (medidas)", uci_wbgt: "Calor · ciclistas" }[k] ?? k}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{TIPO_FUENTE[v.tipo]}</td>
                   <td>{v.fuente}</td>
                 </tr>

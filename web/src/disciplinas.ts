@@ -27,29 +27,30 @@ export function adaptar(texto: string, d?: string | null): string {
 
 export type EscalaCalor = {
   variable: VariableCalor;
-  autor: string;               // rótulo de la fuente: World Athletics (2020), World Triathlon, UCI
+  autor: string;               // rótulo de la fuente: ACSM (2007), World Triathlon, UCI
   niveles: string[];
   rangos: string[];
   fondo: string[];
   texto: string[];
   nivel: (w: number | null | undefined) => number | null;
-  cortes: number[];            // umbral de entrada a cada nivel 1..4 (°C)
+  cortes: number[];            // umbral de entrada a cada nivel desde el 1 (°C)
 };
 
+const ACSM = U.wbgt_acsm.cortes;
 const WA = U.wbgt_wa.cortes;
 const WT = U.wbgt_wt;
 const UCI = U.wbgt_uci.cortes;
 
 export const ESCALAS: Record<VariableCalor, EscalaCalor> = {
-  // World Athletics (2020), Competition Medical Guidelines, tabla 1
+  // ACSM (Armstrong et al., 2007): banderas para carreras de calle y eventos de participación masiva
   wbgt: {
-    variable: "wbgt", autor: "World Athletics (2020)",
-    niveles: ["Riesgo bajo", "Precaución", "Advertencia", "Advertencia severa", "Peligro"],
-    rangos: [`< ${WA[0]} °C`, `${WA[0]}–${WA[1]} °C`, `${WA[1]}–${WA[2]} °C`, `${WA[2]}–${WA[3]} °C`, `> ${WA[3]} °C`],
-    fondo: ["#FFFFFF", "#B8D484", "#FBBC43", "#E83F43", "#1D1D1B"],
-    texto: ["#111111", "#111111", "#111111", "#111111", "#FFFFFF"],
-    nivel: (w) => (w == null ? null : w >= WA[3] ? 4 : w >= WA[2] ? 3 : w >= WA[1] ? 2 : w >= WA[0] ? 1 : 0),
-    cortes: [...WA],
+    variable: "wbgt", autor: "ACSM (2007)",
+    niveles: ["Bandera verde", "Bandera amarilla", "Bandera roja", "Bandera negra"],
+    rangos: [`< ${ACSM[0]} °C`, `${ACSM[0]}–${ACSM[1]} °C`, `${ACSM[1]}–${ACSM[2]} °C`, `> ${ACSM[2]} °C`],
+    fondo: ["#2FA34C", "#F5C400", "#FF3B30", "#111111"],
+    texto: ["#111111", "#111111", "#111111", "#FFFFFF"],
+    nivel: (w) => (w == null ? null : w >= ACSM[2] ? 3 : w >= ACSM[1] ? 2 : w >= ACSM[0] ? 1 : 0),
+    cortes: [...ACSM],
   },
   // World Triathlon, regla 10.3: banderas WBGT
   wbgt_wt: {
@@ -72,6 +73,20 @@ export const ESCALAS: Record<VariableCalor, EscalaCalor> = {
     nivel: (w) => (w == null ? null : w >= UCI[3] ? 4 : w >= UCI[2] ? 3 : w >= UCI[1] ? 2 : w >= UCI[0] ? 1 : 0),
     cortes: [...UCI],
   },
+};
+
+/**
+ * Tabla 1 de World Athletics (2020), para eventos de la World Athletics Series. No es la escala de EMERTEAM:
+ * se conserva solo para mostrar los informes aprobados con ella antes del cambio a las banderas del ACSM (dic 2026).
+ */
+export const ESCALA_WA_2020: EscalaCalor = {
+  variable: "wbgt", autor: "World Athletics (2020)",
+  niveles: ["Riesgo bajo", "Precaución", "Advertencia", "Advertencia severa", "Peligro"],
+  rangos: [`< ${WA[0]} °C`, `${WA[0]}–${WA[1]} °C`, `${WA[1]}–${WA[2]} °C`, `${WA[2]}–${WA[3]} °C`, `> ${WA[3]} °C`],
+  fondo: ["#FFFFFF", "#B8D484", "#FBBC43", "#E83F43", "#1D1D1B"],
+  texto: ["#111111", "#111111", "#111111", "#111111", "#FFFFFF"],
+  nivel: (w) => (w == null ? null : w >= WA[3] ? 4 : w >= WA[2] ? 3 : w >= WA[1] ? 2 : w >= WA[0] ? 1 : 0),
+  cortes: [...WA],
 };
 
 function fmt(x: number) { return (Math.round(x * 10) / 10).toFixed(1).replace(".", ","); }

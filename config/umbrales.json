@@ -1,5 +1,14 @@
 {
   "_comentario": "Fuente única de umbrales y ventanas. La leen el procesamiento (pipeline/mon) y la web (guía y textos). Cambiar acá cambia el cálculo y la guía a la vez.",
+  "wbgt_acsm": {
+    "cortes": [
+      18.0,
+      23.0,
+      28.0
+    ],
+    "regla": "acsm2007_wbgt",
+    "_comentario": "Banderas del ACSM (Armstrong et al., 2007) para carreras de calle y eventos de participación masiva: verde < 18, amarilla 18 a 23, roja 23 a 28, negra desde 28 °C. Es la escala que World Athletics indica para estos eventos."
+  },
   "wbgt_wa": {
     "cortes": [
       21.0,
@@ -7,7 +16,8 @@
       28.0,
       30.0
     ],
-    "regla": "wa2020_wbgt"
+    "regla": "wa2020_wbgt",
+    "_comentario": "Solo referencia: tabla 1 de World Athletics (2020), para eventos de la World Athletics Series. Se usa únicamente para mostrar los informes aprobados antes del cambio de escala (dic 2026)."
   },
   "verificacion": {
     "_comentario": "Verificación fuera de muestra: pronóstico archivado por corrida contra las estaciones del SMN, por tramo de anticipación. Con al menos min_pares por fuente, tramo y variable, los pesos de la mezcla usan ese error.",

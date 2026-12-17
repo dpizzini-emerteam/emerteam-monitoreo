@@ -3,6 +3,7 @@
 import { kmPorTrueno, nivelRayoMedido, type AlertaSMN, type Evento, type Medicion, type Pronostico, type Rayo, type Sesgo, type Uv } from "./datos";
 import { consenso } from "./serie";
 import { calcular } from "./ventanas";
+import { ESCALAS } from "./disciplinas";
 
 export type FilaHistorial = {
   evento_id: string; fase: string; variable: string; desde: string; hasta: string; nivel: number;
@@ -17,7 +18,8 @@ export type FaseInforme = {
   hrMin?: number | null; hrMax?: number | null; uvMax?: Pico;
 };
 export type Informe = {
-  version: 1;
+  /** 1: escala de calor World Athletics 2020 (informes aprobados hasta dic 2026) · 2: banderas del ACSM */
+  version: 1 | 2;
   generado_en: string;
   evento: { nombre: string; largada: string; ubicacion: string; modalidades: string; participantes: number; disciplina?: string };
   ventanas: { exposicion: [string, string]; carrera: [string, string]; ultimoCuarto: [string, string] };
@@ -48,7 +50,10 @@ function maximo<T>(items: T[], valor: (x: T) => number | null | undefined, hora:
 
 function recosDe(hist: FilaHistorial[], fases: string[]): RecoInforme[] {
   const grupos = new Map<string, FilaHistorial[]>();
-  for (const h of hist.filter((x) => fases.includes(x.fase) && x.nivel > 0)) {
+  // Los niveles de calor emitidos con la escala de World Athletics se pasan a las banderas del ACSM con el mismo WBGT
+  const alDia = hist.map((h) => (h.variable === "wbgt" && h.regla === "wa2020_wbgt" && h.valor != null
+    ? { ...h, nivel: ESCALAS.wbgt.nivel(h.valor) ?? 0, regla: "acsm2007_wbgt" } : h));
+  for (const h of alDia.filter((x) => fases.includes(x.fase) && x.nivel > 0)) {
     const k = `${h.fase}|${h.variable}`;
     grupos.set(k, [...(grupos.get(k) ?? []), h]);
   }
@@ -100,7 +105,7 @@ export function armarInforme(ev: Evento, pron: Pronostico[], hist: FilaHistorial
   };
 
   return {
-    version: 1,
+    version: 2,
     generado_en: new Date().toISOString(),
     evento: {
       nombre: ev.nombre, largada: ev.largada, ubicacion: ev.ubicacion, participantes: ev.participantes, disciplina: ev.disciplina ?? "running",

@@ -13,14 +13,14 @@ type Fila = ConfigAvisos & { id: string; productora_id: string | null; evento_id
 export const CONFIG_BASE: ConfigAvisos = { rayos: true, viento: false, viento_nivel: 2, tormenta: false, calor: false, calor_nivel: 2, lluvia: false, probabilistico: false };
 
 const NIVEL_VIENTO = ["", "Vigilancia", "Reforzar", "Retirar", "Despejar"];
-const NIVEL_CALOR = ["", "Precaución", "Advertencia", "Advertencia severa", "Peligro"];
+const NIVEL_CALOR = ["", "Bandera amarilla", "Bandera roja", "Bandera negra"];
 const kmh = (n: number) => `A ${U.viento.A[n - 1]} · B ${U.viento.B[n - 1]} · C ${U.viento.C[n - 1]} km/h`;
 
 const SWITCHES: { k: keyof ConfigAvisos; titulo: string; detalle: string }[] = [
   { k: "rayos", titulo: "Rayos detectados", detalle: "Satélite GOES-19, en armado, carrera y desarme, al entrar a 24, 19 y 13 km. El correo recuerda que la decisión se toma con detectores en terreno y trueno audible." },
   { k: "viento", titulo: "Viento", detalle: "Ráfaga pronosticada por categoría de estructura, desde el nivel elegido." },
   { k: "tormenta", titulo: "Tormenta pronosticada", detalle: "Potencial convectivo con precipitación." },
-  { k: "calor", titulo: "Calor", detalle: "Escala de la disciplina (World Athletics en running) desde el nivel elegido. Personal desde que excede la carga moderada." },
+  { k: "calor", titulo: "Calor", detalle: "Escala de la disciplina (banderas del ACSM en running) desde el nivel elegido. Personal desde que excede la carga moderada." },
   { k: "lluvia", titulo: "Lluvia intensa y suelo saturado", detalle: "Más de 20 mm/h, o 30 mm o más en 72 h." },
   { k: "probabilistico", titulo: "Preparar y Activar (probabilístico)", detalle: "Desde D-3 con 30 % y desde D-1 con 60 %." },
 ];
@@ -30,7 +30,7 @@ export function resumenAvisos(c: ConfigAvisos): string {
   if (c.rayos) on.push("rayos detectados");
   if (c.viento) on.push(`viento desde ${NIVEL_VIENTO[c.viento_nivel].toLowerCase()}`);
   if (c.tormenta) on.push("tormenta pronosticada");
-  if (c.calor) on.push(`calor desde ${NIVEL_CALOR[c.calor_nivel].toLowerCase()}`);
+  if (c.calor) on.push(`calor desde ${(NIVEL_CALOR[Math.min(c.calor_nivel, 3)] ?? "").toLowerCase()}`);
   if (c.lluvia) on.push("lluvia intensa");
   if (c.probabilistico) on.push("preparar y activar");
   return on.length === 1 ? on[0] : `${on.slice(0, -1).join(", ")} y ${on.at(-1)}`;
@@ -116,7 +116,7 @@ export function AvisosTablero({ productoraId, eventoId, productoraDelEvento, pro
               {s.k === "calor" && vigente.calor && (
                 <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>Desde
                   <select value={vigente.calor_nivel} disabled={guardando} onChange={(e) => void guardar({ calor_nivel: Number(e.target.value) })}>
-                    {[1, 2, 3, 4].map((n) => <option key={n} value={n}>{NIVEL_CALOR[n]}</option>)}
+                    {[1, 2, 3].map((n) => <option key={n} value={n}>{NIVEL_CALOR[n]}</option>)}
                   </select>
                 </label>
               )}
