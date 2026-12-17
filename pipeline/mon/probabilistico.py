@@ -337,7 +337,7 @@ def _cortes_calor(variable: str) -> list[float]:
         return [float(x) for x in U["wbgt_wt"]["cortes"]] + [float(U["wbgt_wt"]["negra_mayor_que"])]
     if variable == "wbgt_uci":
         return [float(x) for x in U["wbgt_uci"]["cortes"]]
-    return [float(x) for x in U["wbgt_wa"]["cortes"]]
+    return [float(x) for x in U["wbgt_acsm"]["cortes"]]
 
 
 def evaluar_miembro(serie: dict, ventana: Ventana, var_calor: str, nivel_calor) -> dict:

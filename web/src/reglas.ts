@@ -21,10 +21,10 @@ export const TIPO_FUENTE: Record<TipoFuente, string> = {
 };
 
 export const REGLAS: Record<string, { tipo: TipoFuente; fuente: string }> = {
-  wa2020_wbgt: {
+  acsm2007_wbgt: {
     tipo: "GI",
     fuente:
-      "World Athletics Health and Science Department. (2020). Competition medical guidelines for World Athletics Series events (2.ª ed.), tabla 1.",
+      "Armstrong, L. E., Casa, D. J., Millard-Stafford, M., Moran, D. S., Pyne, S. W. y Roberts, W. O. (2007). American College of Sports Medicine position stand: Exertional heat illness during training and competition. Medicine & Science in Sports & Exercise, 39(3), 556–572. Banderas para carreras de calle; es la escala que World Athletics indica para eventos de participación masiva (la tabla 1 de sus guías de 2020 corresponde a los eventos de la World Athletics Series).",
   },
   srt30_2023_tgbh: {
     tipo: "NT",
@@ -56,7 +56,7 @@ export const REGLAS: Record<string, { tipo: TipoFuente; fuente: string }> = {
   },
   aa_calor: {
     tipo: "CC",
-    fuente: "Escala: World Athletics (2020), tabla 1, aplicada a las fases en tierra (durante el nado manda la temperatura del agua: Macaluso et al., 2013; Tipton y Bradford, 2014). Medidas: World Aquatics, Open Water Swimming Manual (2024); Roberts, W. O. et al. (2023), ACSM Expert Consensus Statement on Exertional Heat Illness, Current Sports Medicine Reports, 22(4), 134–149; informe Otago para FINA (2013); IRONMAN SwimSmart (2013); US Masters Swimming, Rule Book 2026, art. 302.2.2A y 302.2.6C. Espera con neopreno y rotación del personal embarcado: criterio interno EMERTEAM.",
+    fuente: "Escala: banderas del ACSM (Armstrong et al., 2007), aplicada a las fases en tierra (durante el nado manda la temperatura del agua: Macaluso et al., 2013; Tipton y Bradford, 2014). Medidas: World Aquatics, Open Water Swimming Manual (2024); Roberts, W. O. et al. (2023), ACSM Expert Consensus Statement on Exertional Heat Illness, Current Sports Medicine Reports, 22(4), 134–149; informe Otago para FINA (2013); IRONMAN SwimSmart (2013); US Masters Swimming, Rule Book 2026, art. 302.2.2A y 302.2.6C. Espera con neopreno y rotación del personal embarcado: criterio interno EMERTEAM.",
   },
   uci_wbgt: {
     tipo: "GI",
@@ -69,23 +69,8 @@ export const COLOR_NIVEL = ["#2FA34C", "#C79000", "#FF6A1A", "#FF3B30", "#7A1610
 export const TEXTO_NIVEL = ["#111111", "#111111", "#111111", "#111111", "#FFFFFF"];
 export const estiloNivel = (n: number) => ({ background: COLOR_NIVEL[n] ?? COLOR_NIVEL[0], color: TEXTO_NIVEL[n] ?? "#111111" });
 
-/**
- * Colores oficiales de la escala WBGT: World Athletics (2020), Competition Medical Guidelines, Tabla 1, p. 15.
- * Almost Safe blanco · Caution verde claro · Warning ámbar · Severe Warning rojo · Danger negro.
- * Se usan SOLO para la escala WBGT; el resto de las variables usa el semáforo EMERTEAM (COLOR_NIVEL).
- */
-export const COLOR_WA = ["#FFFFFF", "#B8D484", "#FBBC43", "#E83F43", "#1D1D1B"];
-export const TEXTO_WA = ["#111111", "#111111", "#111111", "#111111", "#FFFFFF"];
-export const estiloWA = (n: number) => ({
-  background: COLOR_WA[n] ?? COLOR_WA[0],
-  color: TEXTO_WA[n] ?? "#111111",
-  // el blanco necesita contorno para leerse sobre tarjetas claras
-  boxShadow: n === 0 ? "inset 0 0 0 1px #1D1D1B" : undefined,
-});
-/** Estilo de nivel según la variable: WBGT con colores World Athletics, el resto con el semáforo EMERTEAM */
+/** Estilo de nivel según la variable: calor con los colores de la escala de la disciplina, el resto con el semáforo EMERTEAM */
 export const estiloVariable = (variable: string, n: number) => (esVariableCalor(variable) ? estiloCalor(variable, n) : estiloNivel(n));
-
-export const NOMBRE_WA = ["Riesgo bajo", "Precaución", "Advertencia", "Advertencia severa", "Peligro"];
 
 const NOMBRE_VARIABLE_BASE: Record<string, string> = {
   wbgt: "Estrés térmico de corredores",
@@ -128,8 +113,7 @@ export const NOMBRE_FASE: Record<string, string> = {
 const NIVEL_VIENTO = ["Bajo umbral", "Vigilancia", "Reforzar", "Retirar", "Despejar área"];
 
 export function nombreNivel(variable: string, nivel: number): string {
-  if (variable === "wbgt") return NOMBRE_WA[nivel];
-  if (variable === "wbgt_wt" || variable === "wbgt_uci") return ESCALAS[variable].niveles[nivel] ?? "—";
+  if (esVariableCalor(variable)) return ESCALAS[variable].niveles[nivel] ?? "—";
   if (variable.startsWith("viento_")) return variable === "viento_C" && nivel === 4 ? "Despejar / suspender" : NIVEL_VIENTO[nivel];
   if (variable === "calor_personal") return ["Bajo límite", "Excede carga pesada", "Excede carga moderada"][nivel] ?? "—";
   if (variable === "tormenta") return ["Sin señal", "Tormenta posible", "Tormenta probable"][nivel] ?? "—";
@@ -148,8 +132,7 @@ export const ELEMENTOS: Record<string, string> = {
 const CALOR_AGUAS_ABIERTAS = [
   "",
   "Sombra e hidratación en el corral de largada; acortar la espera al sol con neopreno. Protección solar e hidratación del personal en botes y pontones. Medir el agua según el protocolo de World Aquatics.",
-  "Tina de inmersión en agua fría operativa en la salida del agua. Sillas, bebida y evaluación médica a la salida. Vigilar a los nadadores que se detienen o cambian de técnica.",
-  "Adelantar y escalonar la largada; balsas de descanso y más embarcaciones. En 10 km o más, abastecimiento cada 2,5 km o menos. En 5 km o más, no largar con agua por encima de 29,45 °C (referencia US Masters Swimming).",
+  "Tina de inmersión en agua fría operativa en la salida del agua. Sillas, bebida y evaluación médica a la salida. Vigilar a los nadadores que se detienen o cambian de técnica. Adelantar y escalonar la largada; balsas de descanso y más embarcaciones. En 10 km o más, abastecimiento cada 2,5 km o menos. En 5 km o más, no largar con agua por encima de 29,45 °C (referencia US Masters Swimming).",
   "Evaluar acortar o postergar la prueba. Ante sospecha de golpe de calor, enfriar por inmersión en el lugar antes de trasladar y decidir con temperatura rectal. Rotar al personal embarcado.",
 ];
 
@@ -162,12 +145,12 @@ export function recomendacion(variable: string, nivel: number, fase: string, d: 
 function recomendacionBase(variable: string, nivel: number, fase: string): string | null {
   if (nivel <= 0) return null;
   if (variable === "wbgt") {
+    // Medida de cada bandera: ACSM (2007). Refuerzos del dispositivo: criterio EMERTEAM
     return [
       "",
-      "Exhibir bandera de precaución en largada, llegada y puestos. Incluir el aviso de calor en el anuncio previo a la largada. Reforzar hidratación y enfriamiento en el último cuarto.",
-      "Advertir a los corredores que regulen el ritmo. Reforzar puntos de enfriamiento y la capacidad de inmersión en agua fría en la llegada. Vigilancia activa del último cuarto y del grupo de mayor riesgo.",
-      "Evaluar cambio de horario, acortamiento o retiro voluntario de corredores no aclimatados. Máxima capacidad de enfriamiento en llegada y recorrido.",
-      "Evaluar la suspensión o postergación de la carrera.",
+      "Exhibir la bandera amarilla en largada, llegada y puestos, e incluir el aviso de calor en el anuncio previo a la largada. Recomendar a los corredores con mayor riesgo que bajen el ritmo. Reforzar hidratación y enfriamiento en el último cuarto.",
+      "Exhibir la bandera roja. Recomendar a los corredores con mayor riesgo (no aclimatados, con enfermedad reciente o mal descanso) que no larguen y al resto que ajuste el ritmo a las condiciones. Reforzar puntos de enfriamiento y la inmersión en agua fría en la llegada. Vigilancia activa del último cuarto y del grupo de mayor riesgo. Evaluar adelantar la largada.",
+      "Bandera negra: evaluar la suspensión o postergación de la carrera, o recomendar el retiro voluntario. Si la carrera se mantiene, máxima capacidad de enfriamiento en la llegada y en el recorrido.",
     ][nivel];
   }
   if (variable === "wbgt_wt") {

@@ -13,7 +13,7 @@ from pathlib import Path
 U = json.loads((Path(__file__).resolve().parents[2] / "config" / "umbrales.json").read_text(encoding="utf-8"))
 
 REGLAS = {
-    "wa2020_wbgt": {"tipo": "GI", "fuente": "World Athletics (2020). Competition Medical Guidelines, 2.ª ed., tabla 1."},
+    "acsm2007_wbgt": {"tipo": "GI", "fuente": "Armstrong, L. E. et al. (2007). ACSM Position Stand: Exertional heat illness during training and competition. Med Sci Sports Exerc 39(3):556-572 (banderas para carreras de calle)."},
     "srt30_2023_tgbh": {"tipo": "NT", "fuente": "Res. SRT 30/2023 (valor límite de acción, no aclimatados)."},
     "emt_wbgt_viento_min": {"tipo": "CI", "fuente": "Criterio interno EMERTEAM: piso de viento de 1,3 m/s a 10 m (~1 m/s a 2 m) en el WBGT estimado; base: Kjellstrom et al., ClimateCHIP (1 m/s por movimiento de las personas en actividad)."},
     "emt_viento_A": {"tipo": "CI", "fuente": "Criterio interno EMERTEAM; retiro con base en HSE/HSENI (inflables, Beaufort 5)."},
@@ -26,8 +26,8 @@ REGLAS = {
     "uci_wbgt": {"tipo": "GI", "fuente": "UCI Cycling Regulations, Parte 2, Anexo C: Protocolo de Alta Temperatura (2024)."},
 }
 
-# Escala World Athletics (2020): <21, 21–25, 25–28, 28–30, >30 °C
-WA_CORTES = [float(x) for x in U["wbgt_wa"]["cortes"]]
+# Escala de banderas del ACSM (2007) para carreras de calle y participación masiva: <18, 18–23, 23–28, ≥28 °C
+ACSM_CORTES = [float(x) for x in U["wbgt_acsm"]["cortes"]]
 
 # Viento por categoría (ráfaga, km/h): vigilancia, reforzar, retirar, despejar/suspender
 VIENTO = {k: [float(x) for x in U["viento"][k]] for k in ("A", "B", "C")}
@@ -44,12 +44,13 @@ def _escalon(valor: float, cortes: list[float], inclusivo: bool = False) -> int:
     return n
 
 
-def nivel_wbgt_wa(wbgt):
+def nivel_wbgt_acsm(wbgt):
+    """0 verde, 1 amarilla, 2 roja, 3 negra. Los cortes se toman desde el valor exacto, por prudencia."""
     if wbgt is None:
         return None, None, None, None
-    n = _escalon(float(wbgt), WA_CORTES, inclusivo=True)
-    umbral = WA_CORTES[n - 1] if n > 0 else None
-    return n, float(wbgt), umbral, "wa2020_wbgt"
+    n = _escalon(float(wbgt), ACSM_CORTES, inclusivo=True)
+    umbral = ACSM_CORTES[n - 1] if n > 0 else None
+    return n, float(wbgt), umbral, "acsm2007_wbgt"
 
 
 # World Triathlon: verde < 25,7 · azul 25,7–27,8 · naranja 27,9–30,0 · roja 30,1–32,2 · negra > 32,2 °C
@@ -77,9 +78,9 @@ def nivel_wbgt_uci(wbgt):
 
 
 def calor_participantes(disciplina: str | None):
-    """Variable y función de la escala de calor de la disciplina (running y sin dato: World Athletics)."""
+    """Variable y función de la escala de calor de la disciplina (running y sin dato: banderas del ACSM)."""
     escala = (U.get("disciplinas", {}).get(disciplina or "running") or {}).get("calor", "wbgt")
-    return {"wbgt_wt": ("wbgt_wt", nivel_wbgt_wt), "wbgt_uci": ("wbgt_uci", nivel_wbgt_uci)}.get(escala, ("wbgt", nivel_wbgt_wa))
+    return {"wbgt_wt": ("wbgt_wt", nivel_wbgt_wt), "wbgt_uci": ("wbgt_uci", nivel_wbgt_uci)}.get(escala, ("wbgt", nivel_wbgt_acsm))
 
 
 def nivel_calor_personal(wbgt):

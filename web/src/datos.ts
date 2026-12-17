@@ -243,8 +243,8 @@ export type Medicion = {
   foto_path: string | null;
 };
 
-/** Nivel WBGT World Athletics (0–4) */
-export const nivelWBGT = (w: number | null | undefined) => (w == null ? null : w >= 30 ? 4 : w >= 28 ? 3 : w >= 25 ? 2 : w >= 21 ? 1 : 0);
+/** Bandera WBGT del ACSM (0 verde, 1 amarilla, 2 roja, 3 negra) */
+export const nivelWBGT = (w: number | null | undefined) => (w == null ? null : w >= 28 ? 3 : w >= 23 ? 2 : w >= 18 ? 1 : 0);
 
 /** Distancia del rayo por relámpago-trueno: 343 m/s */
 export const kmPorTrueno = (s: number | null | undefined) => (s == null ? null : (s * 343) / 1000);

@@ -6,7 +6,7 @@ import { fmtDia, fmtFechaHora, fmtHora, num, supabase, traerTodo, type AlertaSMN
 import { armarInforme, type FaseInforme, type FilaHistorial, type Informe as TInforme, type Pico, type RecoInforme } from "../informe";
 import { fijarDisciplina, estiloVariable, NOMBRE_VARIABLE, nombreNivel } from "../reglas";
 import { categoriaUv } from "../serie";
-import { escalaCalor, participantes } from "../disciplinas";
+import { ESCALA_WA_2020, escalaCalor, participantes } from "../disciplinas";
 
 type Registro = {
   evento_id: string; estado: "borrador" | "aprobado"; notas_corredores: string | null; notas_trabajadores: string | null;
@@ -25,7 +25,7 @@ function resumen(inf: TInforme): string[] {
   const out: string[] = [];
   const w = c.wbgtMed ?? c.wbgtEst;
   if (w) {
-    const e = escalaCalor(inf.evento.disciplina);
+    const e = inf.version === 1 && escalaCalor(inf.evento.disciplina).variable === "wbgt" ? ESCALA_WA_2020 : escalaCalor(inf.evento.disciplina);
     const n = e.nivel(w.valor) ?? 0;
     out.push(`Durante la exposición de los ${participantes(inf.evento.disciplina)} (${fmtHora(inf.ventanas.exposicion[0])} a ${fmtHora(inf.ventanas.exposicion[1])}) el WBGT máximo fue de ${num(w.valor, 1)} °C, ${c.wbgtMed ? `medido en ${c.wbgtMed.sector}` : "estimado por los modelos"} a las ${fmtHora(w.hora)}: nivel «${e.niveles[n]}» de la escala de ${e.autor}.`);
   }
@@ -43,7 +43,16 @@ function resumen(inf: TInforme): string[] {
   return out;
 }
 
-function TablaRecos({ recos }: { recos: RecoInforme[] }) {
+/** Informes aprobados con la escala de World Athletics (versión 1): el calor de los participantes conserva esa escala */
+function etiquetaNivel(variable: string, nivel: number, legado: boolean) {
+  if (legado && variable === "wbgt") {
+    const e = ESCALA_WA_2020;
+    return { texto: e.niveles[nivel] ?? "—", estilo: { background: e.fondo[nivel], color: e.texto[nivel], boxShadow: e.fondo[nivel] === "#FFFFFF" ? "inset 0 0 0 1px #1D1D1B" : undefined } };
+  }
+  return { texto: nombreNivel(variable, nivel), estilo: estiloVariable(variable, nivel) };
+}
+
+function TablaRecos({ recos, legado = false }: { recos: RecoInforme[]; legado?: boolean }) {
   if (!recos.length) return <p className="inf-texto">No se emitieron recomendaciones por encima del umbral.</p>;
   return (
     <table className="inf-tabla">
@@ -52,7 +61,7 @@ function TablaRecos({ recos }: { recos: RecoInforme[] }) {
         {recos.map((r) => (
           <tr key={`${r.fase}${r.variable}`}>
             <td>{NOMBRE_VARIABLE[r.variable] ?? r.variable}</td>
-            <td><span className="inf-nivel" style={estiloVariable(r.variable, r.nivel)}>{nombreNivel(r.variable, r.nivel)}</span></td>
+            <td>{(() => { const t = etiquetaNivel(r.variable, r.nivel, legado); return <span className="inf-nivel" style={t.estilo}>{t.texto}</span>; })()}</td>
             <td>{fmtDia(r.desde)} {fmtHora(r.desde)} a {fmtDia(r.hasta) === fmtDia(r.desde) ? "" : `${fmtDia(r.hasta)} `}{fmtHora(r.hasta)}</td>
             <td>{fmtFechaHora(r.primera_emision)}</td>
           </tr>
@@ -102,7 +111,7 @@ function Documento({ inf, reg }: { inf: TInforme; reg: Registro | null }) {
         </tbody>
       </table>
       <h3 className="inf-sub">Recomendaciones emitidas para la carrera</h3>
-      <TablaRecos recos={inf.corredores.recos} />
+      <TablaRecos recos={inf.corredores.recos} legado={inf.version === 1} />
       {reg?.notas_corredores?.trim() && (
         <div className="inf-recuadro inf-notas"><h3 className="inf-sub" style={{ marginTop: 0 }}>Observaciones de EMERTEAM</h3>{reg.notas_corredores.split("\n").filter(Boolean).map((l, i) => <p key={i}>{l}</p>)}</div>
       )}
@@ -120,7 +129,7 @@ function Documento({ inf, reg }: { inf: TInforme; reg: Registro | null }) {
               {f.uvMax !== undefined && <tr><th>Índice UV máximo (cielo despejado)</th><td>{f.uvMax ? `${pico(f.uvMax, "")} · ${categoriaUv(f.uvMax.valor).nombre}` : "sin registro"}</td></tr>}
             </tbody>
           </table>
-          <TablaRecos recos={f.recos} />
+          <TablaRecos recos={f.recos} legado={inf.version === 1} />
         </div>
       ))}
       {reg?.notas_trabajadores?.trim() && (
@@ -138,7 +147,7 @@ function Documento({ inf, reg }: { inf: TInforme; reg: Registro | null }) {
       <div className="inf-final">
       <h2 className="inf-banda">Fuentes y método</h2>
       <div className="inf-recuadro inf-chico">
-        <p>Pronóstico: modelos ECMWF IFS, NOAA GFS y WRF del SMN (Fuente: Servicio Meteorológico Nacional), combinados según su error medido en la zona. WBGT estimado hora por hora por el método de Liljegren et al. (2008); el WBGT medido en terreno reemplaza al estimado. Escala de estrés térmico: World Athletics (2020), Competition Medical Guidelines, tabla 1.</p>
+        <p>Pronóstico: modelos ECMWF IFS, NOAA GFS y WRF del SMN (Fuente: Servicio Meteorológico Nacional), combinados según su error medido en la zona. WBGT estimado hora por hora por el método de Liljegren et al. (2008); el WBGT medido en terreno reemplaza al estimado. {inf.version === 1 ? "Escala de estrés térmico: World Athletics (2020), Competition Medical Guidelines, tabla 1." : "Escala de estrés térmico: banderas del ACSM para carreras de calle (Armstrong et al., 2007), la que World Athletics indica para eventos de participación masiva."}</p>
         <p>Tormenta eléctrica: satélite GOES-19, Geostationary Lightning Mapper (NOAA), y detector y trueno en terreno; distancias de acción según NWS: 24 km alerta, 19 km preparación o demora, 13 km o trueno audible suspensión. Alertas: Servicio Meteorológico Nacional (CAP).</p>
         <p>Viento sobre estructuras y lluvia: criterios EMERTEAM. Estrés térmico del personal: Res. SRT 30/2023.</p>
         <p>Índice UV con cielo despejado: MET Norway, Locationforecast 2.0 (licencia CC BY 4.0); categorías según OMS (2002), Global Solar UV Index. Humedad relativa: modelos, corregida con la estación del SMN más cercana cuando corresponde.</p>

@@ -1,6 +1,6 @@
 // Textos sugeridos para que el organizador comunique a los participantes, en tres formatos:
 // redes sociales (breve), WhatsApp (con formato de WhatsApp) y correo (asunto + cuerpo completo).
-// Solo se arman cuando hay un aviso preventivo para el día de carrera: estrés térmico (escala World Athletics),
+// Solo se arman cuando hay un aviso preventivo para el día de carrera: estrés térmico (banderas del ACSM en running),
 // tormenta, lluvia, o una alerta del SMN vigente durante la ventana del corredor.
 import type { AlertaSMN, Evento, Nivel } from "./datos";
 import { confDisciplina, participante, participantes } from "./disciplinas";
@@ -121,7 +121,8 @@ export function armarComunicado(ev: Evento, nivelesCarrera: Nivel[], alertas: Al
   const running = conf === confDisciplina("running");
   const quien = participantes(ev.disciplina);
   // Severidad del texto según la escala: World Triathlon azul ≈ moderado; UCI verde (riesgo bajo) no genera texto
-  const nCalor = conf.calor === "wbgt_uci" ? Math.max(0, max("wbgt_uci") - 1) : max(conf.calor);
+  // Banderas del ACSM: amarilla = moderado, roja = elevado, negra = condiciones peligrosas (se evalúan cambios o la suspensión)
+  const nCalor = conf.calor === "wbgt_uci" ? Math.max(0, max("wbgt_uci") - 1) : conf.calor === "wbgt" ? [0, 1, 2, 4][max("wbgt")] ?? 4 : max(conf.calor);
   const bloqueCalor = running ? calor(nCalor) : calorGeneral(nCalor, quien, ev.disciplina === "triatlon");
   const bloques = [...enVentana.map(smn), tormenta(max("tormenta")), bloqueCalor, lluvia(max("lluvia"))].filter((b): b is Bloque => !!b);
   if (!bloques.length) return null;
