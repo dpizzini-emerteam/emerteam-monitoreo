@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { nombreDisciplina } from "../disciplinas";
 import { nombreCorto } from "../reglas";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import type { Ctx } from "../main";
 import { Barra } from "../componentes/Barra";
 import { Introduccion } from "../componentes/Introduccion";
@@ -33,10 +33,19 @@ export function Eventos() {
     supabase.from("mon_productoras").select("id", { count: "exact", head: true }).then(({ count }) => setEnGrupo((count ?? 0) > 0));
   }, [admin]);
 
+  // Un medio dado de alta (sin otros accesos) va directo a su pronóstico
+  const navegar = useNavigate();
+  useEffect(() => {
+    if (admin) return;
+    supabase.from("mon_medios").select("id").eq("activo", true).limit(1).then(({ data }) => {
+      if (data?.length && eventos !== null && eventos.length === 0) navegar("/pronostico", { replace: true });
+    });
+  }, [admin, eventos, navegar]);
+
   useEffect(() => {
     (async () => {
       // Orden: primero los próximos (del más cercano al más lejano), después los realizados (del más reciente al más antiguo)
-      let q = supabase.from("mon_eventos").select("*, mon_modalidades(*)").order("largada");
+      let q = supabase.from("mon_eventos").select("*, mon_modalidades(*)").eq("tipo", "evento").order("largada");
       // Los cerrados solo los ve EMERTEAM, y solo si no los oculta
       if (!admin || ocultar) q = q.eq("estado", "activo");
       const { data } = await q;
@@ -93,6 +102,11 @@ export function Eventos() {
         {(admin || enGrupo) && (
           <Link className="boton-osc" to="/productoras">
             {admin ? "Productoras" : "Mi equipo"}
+          </Link>
+        )}
+        {admin && (
+          <Link className="boton-osc" to="/medios">
+            Medios
           </Link>
         )}
         {admin && (

@@ -1,5 +1,15 @@
 {
   "_comentario": "Fuente única de umbrales y ventanas. La leen el procesamiento (pipeline/mon) y la web (guía y textos). Cambiar acá cambia el cálculo y la guía a la vez.",
+  "medios": {
+    "_comentario": "Pronóstico de estrés térmico EMERTEAM para medios: sábados, domingos y feriados, franja de 7 a 11 h. Envíos (hora de Buenos Aires): víspera 18:00, definitivo 5:15, actualización 7:30. Las zonas se procesan como eventos internos (tipo medios).",
+    "zonas": [
+      { "clave": "palermo", "nombre": "Palermo", "direccion": "Av. Figueroa Alcorta y Dorrego", "lat": -34.5654, "lon": -58.4201 },
+      { "clave": "vicente_lopez", "nombre": "Vial Costero de Vicente López", "direccion": "Av. Raúl Ricardo Alfonsín y Laprida", "lat": -34.5293, "lon": -58.4626 },
+      { "clave": "costanera_sur", "nombre": "Costanera Sur", "direccion": "Macacha Güemes y Av. de los Italianos", "lat": -34.6048, "lon": -58.3615 }
+    ],
+    "franja": { "desde_h": 7, "hasta_h": 11 },
+    "copia": ["dpizzini@emerteam.com.ar", "aastorga@emerteam.com.ar"]
+  },
   "wbgt_acsm": {
     "cortes": [
       18.0,

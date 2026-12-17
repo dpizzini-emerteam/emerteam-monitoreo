@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
       const desde = new Date(Date.now() - 2 * 86400_000).toISOString();
       const { data: eventos, error } = await supabase
         .from("mon_eventos")
-        .select("id,nombre,largada,lat,lon,participantes,armado_dias,duracion_propia_min,demora_largada_min,portico,disciplina,natacion_min,mon_modalidades(nombre,distancia_km,participantes,largada)")
+        .select("id,nombre,largada,lat,lon,participantes,armado_dias,duracion_propia_min,demora_largada_min,portico,disciplina,natacion_min,tipo,zona,mon_modalidades(nombre,distancia_km,participantes,largada)")
         .eq("estado", "activo")
         .gte("largada", desde);
       if (error) throw error;
@@ -267,6 +267,18 @@ Deno.serve(async (req) => {
           if (error) throw error;
         }
         return json({ ok: true, prob: probs.length, horas: horas.length });
+      }
+
+      if (body.tipo === "medios") {
+        // Pronóstico horario de las zonas para medios: reemplaza la franja de cada zona y día
+        const filas = (body.filas ?? []) as Record<string, unknown>[];
+        const permitidas = ["evento_id", "valido", "wbgt", "t2m", "hr", "viento10", "nivel", "confianza", "n_fuentes"];
+        const limpias = filas.map((f) => ({ ...Object.fromEntries(permitidas.map((k) => [k, f[k] ?? null])), calculado_en: new Date().toISOString() }));
+        for (let i = 0; i < limpias.length; i += 500) {
+          const { error } = await supabase.from("mon_medios_horas").upsert(limpias.slice(i, i + 500), { onConflict: "evento_id,valido" });
+          if (error) throw error;
+        }
+        return json({ ok: true, filas: limpias.length });
       }
 
       if (body.tipo === "niveles") {

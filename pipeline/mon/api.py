@@ -69,3 +69,8 @@ class Ingesta:
         r = self.s.post(URL, json={"tipo": "ensambles", "prob": prob, "horas": horas}, headers=self._h(), timeout=180)
         r.raise_for_status()
         return r.json()
+
+    def medios(self, filas: list[dict]) -> dict:
+        r = self.s.post(URL, json={"tipo": "medios", "filas": filas}, headers=self._h(), timeout=60)
+        r.raise_for_status()
+        return r.json()
