@@ -14,6 +14,7 @@ import traceback
 from datetime import datetime, timedelta, timezone
 
 from . import correccion, motor, ventanas
+from .reglas import nivel_wbgt_acsm
 from .api import Ingesta
 from .fuentes import ecmwf, gfs, icon, metno, wrf_smn
 
@@ -104,6 +105,7 @@ def _niveles(api: Ingesta, ahora: datetime) -> None:
     log.info("verificación por plazo: %d combinaciones con muestra suficiente", len(verif))
     ens = completo.get("ens_rafaga") or {}
     archivo = []
+    medios = []
     emision = ahora.replace(minute=0, second=0, microsecond=0)
     emision -= timedelta(hours=emision.hour % 6)  # una copia del consenso cada 6 h
     for ev in completo.get("eventos") or []:
@@ -134,17 +136,43 @@ def _niveles(api: Ingesta, ahora: datetime) -> None:
                                 **{k: (round(float(f[k]), 2) if f.get(k) is not None else None)
                                    for k in ("t2m", "td2m", "viento10", "rafaga10", "precip", "wbgt_est")}})
         log.info("%s: %d tramos de nivel", ev["nombre"], len(por_evento[ev["id"]]))
+        if ev.get("tipo") == "medios":
+            medios += _horas_medios(ev, serie, ahora)
     if correcciones:
         log.info("correcciones: %s", api.correcciones(correcciones))
     if sesgos:
         log.info("sesgos: %s", api.sesgos(sesgos))
     log.info("niveles: %s", api.niveles(por_evento))
+    if medios:
+        try:
+            log.info("medios: %s", api.medios(medios))
+        except Exception:  # noqa: BLE001
+            log.exception("Pronóstico para medios")
+            anotar("Pronóstico para medios")
     if archivo:
         try:
             log.info("archivo del consenso: %s", api.archivo(archivo))
         except Exception:  # noqa: BLE001
             log.exception("Archivo del consenso")
             anotar("Archivo del consenso")
+
+
+
+def _horas_medios(ev: dict, serie: dict, ahora: datetime) -> list[dict]:
+    """Zona para medios: WBGT del consenso hora por hora en la franja (desde la largada, 4 h, extremos incluidos)."""
+    ini = datetime.fromisoformat(str(ev["largada"]).replace("Z", "+00:00")).astimezone(timezone.utc)
+    fin = ini + timedelta(minutes=int(ev.get("duracion_propia_min") or 240))
+    filas = []
+    for h, f in sorted(serie.items()):
+        if not (ini <= h <= fin):
+            continue
+        w = f.get("wbgt_est")
+        n = nivel_wbgt_acsm(w)[0]
+        r = lambda k: (round(float(f[k]), 2) if f.get(k) is not None else None)  # noqa: E731
+        filas.append({"evento_id": ev["id"], "valido": h.isoformat(), "wbgt": r("wbgt_est"), "t2m": r("t2m"), "hr": r("hr"),
+                      "viento10": r("viento10"), "nivel": n, "confianza": motor.confianza(f, (h - ahora).total_seconds() / 3600),
+                      "n_fuentes": f.get("n_fuentes")})
+    return filas
 
 
 if __name__ == "__main__":

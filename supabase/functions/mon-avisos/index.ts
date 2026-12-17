@@ -621,6 +621,7 @@ Deno.serve(async (req) => {
 
   const { data: evs } = await supabase.from("mon_eventos").select("id,nombre,largada,organizador_email,disciplina,productora_id,armado_dias,participantes,duracion_propia_min,demora_largada_min,mon_modalidades(distancia_km,largada)")
     .eq("estado", "activo")
+    .eq("tipo", "evento") // las zonas para medios tienen su propio envío (mon-medios)
     .gte("largada", new Date(ahora - 2 * 86400_000).toISOString())
     .lte("largada", new Date(ahora + 16 * 86400_000).toISOString());
   const eventos = (evs ?? []) as Evento[];
