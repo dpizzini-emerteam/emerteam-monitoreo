@@ -456,8 +456,8 @@ function armarCorreo(ev: Evento, cambios: Cambio[]): { asunto: string; html: str
       } else {
         partes.push(`<tr><td style="padding:14px 18px;background:#f7f6f4;border-left:5px solid #111">
         <div style="font:800 17px Arial,sans-serif;color:#111;text-transform:uppercase">${esc(titulo)}</div>
-        <div style="font:13px Arial,sans-serif;color:#111;margin-top:4px">El SMN dejó de incluir esta alerta para la zona del evento y la baja se confirmó en controles sucesivos durante al menos 30 minutos (vigencia original: ${esc(vig)}).</div></td></tr><tr><td style="height:10px"></td></tr>`);
-        lineas.push(`${titulo}. El SMN dejó de incluir esta alerta para la zona del evento y la baja se confirmó en controles sucesivos durante al menos 30 minutos.`);
+        <div style="font:13px Arial,sans-serif;color:#111;margin-top:4px">El SMN dejó de incluir esta alerta para la zona del evento y la baja se confirmó en controles sucesivos durante al menos una hora (vigencia original: ${esc(vig)}).</div></td></tr><tr><td style="height:10px"></td></tr>`);
+        lineas.push(`${titulo}. El SMN dejó de incluir esta alerta para la zona del evento y la baja se confirmó en controles sucesivos durante al menos una hora.`);
       }
     } else if (c.tipo === "ens") {
       const accion = c.accion === "activar" ? "Activar" : "Preparar";

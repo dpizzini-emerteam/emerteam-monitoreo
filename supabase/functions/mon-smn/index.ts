@@ -17,7 +17,7 @@ const MINUTOS_CORTO = 12; // ventana de búsqueda de avisos a corto plazo (corre
 // republica sus alertas (el 17/12 a las 10:00 h listó 0 archivos y a las 10:05 h volvió a 217). Una alerta
 // se da por levantada solo si falta en BAJA_LECTURAS lecturas válidas seguidas y durante BAJA_MINUTOS o más.
 const BAJA_LECTURAS = 3;
-const BAJA_MINUTOS = 30;
+const BAJA_MINUTOS = 60;
 // Lectura válida: el índice trae archivos, no cae a menos de esta fracción de la lectura anterior
 // y se pudieron leer todos los archivos nuevos que lista
 const PISO_INDICE = 0.5;
