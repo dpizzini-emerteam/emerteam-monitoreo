@@ -5,7 +5,7 @@ import type { Ctx } from "../main";
 import { Barra } from "../componentes/Barra";
 import { fmtFechaHora, supabase } from "../datos";
 
-type Medio = { id: string; medio: string; programa: string | null; nombre: string | null; email: string; activo: boolean; terminos_enviados_en: string | null };
+type Medio = { id: string; medio: string; programa: string | null; nombre: string | null; email: string; activo: boolean; terminos_enviados_en: string | null; baja_en: string | null };
 type Feriado = { fecha: string; nombre: string };
 type Envio = { id: number; dia: string; tipo: string; enviado_en: string; destinatarios: number; asunto: string | null; html: string | null };
 
@@ -52,12 +52,12 @@ export function Medios() {
     void cargar();
   }
   async function activar(x: Medio, activo: boolean) {
-    const { error } = await supabase.from("mon_medios").update({ activo }).eq("id", x.id);
+    const { error } = await supabase.from("mon_medios").update(activo ? { activo, baja_en: null } : { activo }).eq("id", x.id);
     if (error) setError(error.message);
     void cargar();
   }
   async function quitar(x: Medio) {
-    if (!window.confirm(`¿Dar de baja ${x.email}? Deja de recibir el pronóstico.`)) return;
+    if (!window.confirm(`¿Eliminar ${x.email} de la lista? Deja de recibir el pronóstico y, si se vuelve a cargar, recibe otra vez la bienvenida.`)) return;
     const { error } = await supabase.from("mon_medios").delete().eq("id", x.id);
     if (error) setError(error.message);
     void cargar();
@@ -93,7 +93,7 @@ export function Medios() {
 
         <section className="tarjeta">
           <h2 style={{ marginTop: 0 }}>Destinatarios</h2>
-          <p className="chico" style={{ marginTop: 0 }}>Al dar de alta un correo, recibe una bienvenida con los términos de uso y, desde ahí, los envíos de víspera (18:00), definitivo (5:15) y actualización (7:30). Con ese correo también puede entrar a esta web y ver el último pronóstico. Diego y Agustín reciben copia de todo.</p>
+          <p className="chico" style={{ marginTop: 0 }}>Al dar de alta un correo, recibe una bienvenida con los términos de uso y, desde ahí, los envíos de víspera (18:00), definitivo (5:15) y actualización (7:30). Con ese correo también puede entrar a esta web y ver el último pronóstico. Cada correo trae al pie un enlace para darse de baja; quien lo usa queda pausado y se puede reactivar desde acá. Diego recibe copia de todo.</p>
           <div className="desplaza">
             <table className="tabla">
               <thead><tr><th>Medio</th><th>Programa</th><th>Contacto</th><th>Correo</th><th>Alta enviada</th><th>Estado</th>{editor && <th />}</tr></thead>
@@ -105,8 +105,9 @@ export function Medios() {
                     <td>{x.nombre ?? "—"}</td>
                     <td>{x.email}</td>
                     <td>{x.terminos_enviados_en ? fmtFechaHora(x.terminos_enviados_en) : "Pendiente"}</td>
-                    <td>{editor ? <select value={x.activo ? "1" : "0"} onChange={(e) => void activar(x, e.target.value === "1")} aria-label={`Estado de ${x.email}`}><option value="1">Activo</option><option value="0">Pausado</option></select> : x.activo ? "Activo" : "Pausado"}</td>
-                    {editor && <td style={{ textAlign: "right" }}><button className="boton" onClick={() => void quitar(x)}>Dar de baja</button></td>}
+                    <td>{editor ? <select value={x.activo ? "1" : "0"} onChange={(e) => void activar(x, e.target.value === "1")} aria-label={`Estado de ${x.email}`}><option value="1">Activo</option><option value="0">Pausado</option></select> : x.activo ? "Activo" : "Pausado"}
+                      {!x.activo && x.baja_en && <div className="chico">Se dio de baja desde el correo el {fmtFechaHora(x.baja_en)}</div>}</td>
+                    {editor && <td style={{ textAlign: "right" }}><button className="boton" onClick={() => void quitar(x)}>Eliminar</button></td>}
                   </tr>
                 ))}
                 {!medios.length && <tr><td colSpan={7} className="chico">Todavía no hay medios dados de alta.</td></tr>}
