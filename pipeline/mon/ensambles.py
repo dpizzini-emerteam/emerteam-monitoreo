@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 import eccodes
 import requests
+from urllib3.util.retry import Retry
 
 from . import ventanas
 from .calculo import hr_desde_rocio, wbgt_liljegren
@@ -32,10 +33,18 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("mon.ensambles")
 
 ECMWF_RAIZ = os.environ.get("MON_ECMWF_RAIZ", "https://data.ecmwf.int/forecasts")
+# Copia oficial de ECMWF Open Data en AWS (mismos archivos y rutas, CC BY 4.0, sin costo). Se usa si el
+# servidor principal corta la conexión: el 18/12 data.ecmwf.int cerró la conexión sin respuesta en dos
+# corridas seguidas y el workflow terminó en error sin procesar la corrida de 12 UTC.
+ECMWF_ESPEJO = os.environ.get("MON_ECMWF_ESPEJO", "https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com")
 GEFS_RAIZ = os.environ.get("MON_GEFS_RAIZ", "https://noaa-gefs-pds.s3.amazonaws.com")
 HILOS = 16
+# Reintentos con espera creciente (2, 4, 8 y 16 s) ante cortes de conexión y errores transitorios del servidor
+REINTENTOS = Retry(total=4, connect=4, read=4, status=4, backoff_factor=2,
+                   status_forcelist=(429, 500, 502, 503, 504), allowed_methods=frozenset({"HEAD", "GET"}),
+                   raise_on_status=False)
 S = requests.Session()
-S.mount("https://", requests.adapters.HTTPAdapter(pool_connections=HILOS, pool_maxsize=HILOS * 2))
+S.mount("https://", requests.adapters.HTTPAdapter(pool_connections=HILOS, pool_maxsize=HILOS * 2, max_retries=REINTENTOS))
 
 
 @dataclass
@@ -64,14 +73,31 @@ def ecmwf_indice(corrida: datetime, paso: int) -> list[dict] | None:
     return [json.loads(x) for x in r.text.splitlines() if x.strip()]
 
 
-def ecmwf_ultima(ahora: datetime, paso_control: int = 144) -> datetime | None:
-    base = ahora.replace(minute=0, second=0, microsecond=0)
-    base -= timedelta(hours=base.hour % 12)
+def _ecmwf_ultima_en(base: datetime, paso_control: int) -> datetime | None:
     for k in range(4):
         c = base - timedelta(hours=12 * k)
         r = S.head(ecmwf_url(c, paso_control, "index"), timeout=30)
         if r.status_code == 200:
             return c.replace(tzinfo=timezone.utc)
+    return None
+
+
+def ecmwf_ultima(ahora: datetime, paso_control: int = 144) -> datetime | None:
+    """Última corrida ENS completa hasta paso_control. Si el servidor principal no responde (tras los
+    reintentos), pasa a la copia de AWS y la deja fijada para el resto del proceso (índices y GRIB)."""
+    global ECMWF_RAIZ
+    base = ahora.replace(minute=0, second=0, microsecond=0)
+    base -= timedelta(hours=base.hour % 12)
+    raices = [ECMWF_RAIZ] + ([ECMWF_ESPEJO] if ECMWF_ESPEJO and ECMWF_ESPEJO != ECMWF_RAIZ else [])
+    for i, raiz in enumerate(raices):
+        ECMWF_RAIZ = raiz
+        try:
+            return _ecmwf_ultima_en(base, paso_control)
+        except requests.RequestException as e:
+            if i == len(raices) - 1:
+                raise
+            log.warning("ECMWF %s no responde (%s); se usa la copia %s", raiz, e.__class__.__name__, raices[i + 1])
+            print(f"::warning title=ECMWF ENS::{raiz} no responde; se usa la copia {raices[i + 1]}", flush=True)
     return None
 
 
